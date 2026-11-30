@@ -544,7 +544,7 @@ export function QuoteStatusRow({
   const stale = remaining === 0;
   const aging = remaining <= totalSeconds / 2;
   const dot = stale ? wk.t4 : aging ? wk.warn : wk.ok;
-  const text = stale ? "Quote stale" : `Quote fresh · ${remaining}s`;
+  const text = refreshing ? "Refreshing quote…" : stale ? "Quote stale" : `Quote fresh · ${remaining}s`;
 
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 11 }}>

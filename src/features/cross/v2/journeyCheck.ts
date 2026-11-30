@@ -2,6 +2,7 @@
 // orders through an intermediate chain: the first delivers to the user's own address, the second is built later from what actually arrived.
 // Mirrors the parts of the SDK's verifyJourneyQuote (empx-core/server packages/core-types) a wallet prompt depends on; the server re-verifies.
 import { assessmentProblems, checkPlan, type PlanCheck, type PlanCheckContext } from "./planCheck";
+import { isAddress } from "viem";
 import type { JourneyDetail, TwoHopQuote, WirePlan } from "./types";
 
 const eqAddr = (a: unknown, b: unknown) => typeof a === "string" && typeof b === "string" && a.toLowerCase() === b.toLowerCase();
@@ -14,7 +15,7 @@ export interface TwoHopCheck {
 }
 
 /** The whole two-hop quote: the journey names both plans, leg 1 pays the sender at the intermediate chain, leg 2 pays the requested recipient. */
-export function checkTwoHop(q: TwoHopQuote | null | undefined, ctx: PlanCheckContext): TwoHopCheck {
+export function checkTwoHop(q: TwoHopQuote | null | undefined, ctx: PlanCheckContext & { connectedEvmAddress?: string }): TwoHopCheck {
   const problems: string[] = [];
   const bad = (m: string) => void problems.push(m);
   const j = q?.journey;
@@ -34,14 +35,24 @@ export function checkTwoHop(q: TwoHopQuote | null | undefined, ctx: PlanCheckCon
   if (j.fees?.allIn?.withinCeiling === false || j.fees?.empx?.withinCap === false) bad("the journey's fees exceed the stated ceiling");
   problems.push(...assessmentProblems(j, true)); // a held-back leg is taken with the journey's label accepted at commit; the server re-judges both legs
 
-  // Leg 1: exactly the user's input, delivered to the user's own address on the intermediate chain.
-  if (hop1.journey?.toAsset !== q.via.asset) bad("the first order does not deliver the intermediate asset");
-  const leg1 = checkPlan(hop1, { ...ctx, toAsset: q.via.asset, recipient: ctx.sender });
+  const swap = q.tail === "swap";
+  if (swap && (!ctx.connectedEvmAddress || !isAddress(ctx.connectedEvmAddress) || !eqAddr(ctx.connectedEvmAddress, ctx.recipient)))
+    bad("the destination swap requires the recipient's connected EVM wallet");
+  if (swap && (q.via.chain !== ctx.toAsset.split("/")[0] || q.via.chain !== q.via.asset.split("/")[0] ||
+      hop2.compiled?.rail !== "empseal" || hop1.compiled?.rail === "empseal" || ctx.fromAsset.split("/")[0] === q.via.chain))
+    bad("the journey is not a transfer followed by a swap on the destination chain");
+  if (!swap && hop2.compiled?.rail === "empseal") bad("the journey does not identify its destination swap");
+  const hop2Sender = swap ? ctx.recipient : ctx.sender;
+
+  // The first leg pays the wallet that will fund the second order.
+  if (hop1.journey?.toAsset !== q.via.asset || (swap && hop1.delivers?.asset !== q.via.asset))
+    bad("the first order does not deliver the intermediate asset");
+  const leg1 = checkPlan(hop1, { ...ctx, toAsset: q.via.asset, recipient: hop2Sender });
   for (const p of leg1.problems) bad(`first order: ${p}`);
 
   // Leg 2 (preview): spends the intermediate asset and pays the requested recipient. Its amount is fixed only after leg 1 lands.
   if (hop2.journey?.from?.asset !== q.via.asset) bad("the second order does not spend the intermediate asset");
-  const leg2 = checkPlan(hop2, { ...ctx, fromAsset: q.via.asset, amount: hop2.journey?.from?.amount ?? "", allowHeldBack: false });
+  const leg2 = checkPlan(hop2, { ...ctx, sender: hop2Sender, fromAsset: q.via.asset, amount: hop2.journey?.from?.amount ?? "", allowHeldBack: false });
   for (const p of leg2.problems) bad(`second order: ${p}`);
 
   return problems.length ? { ok: false, problems } : { ok: true, problems: [], hop1: leg1 };
@@ -50,12 +61,16 @@ export function checkTwoHop(q: TwoHopQuote | null | undefined, ctx: PlanCheckCon
 /** The second order the server built after leg 1 landed: it must spend exactly what was received and pay the requested recipient. */
 export function checkSecondOrder(
   d: JourneyDetail,
-  want: { toAsset: string; recipient: string; sender: string; now: number },
+  want: { toAsset: string; recipient: string; sender: string; now: number; tail?: "swap"; viaAsset?: string },
 ): PlanCheck {
   const plan: WirePlan | undefined = d.next?.execution?.plan;
   const received = d.view.received;
   if (!plan) return { ok: false, problems: ["the journey has no order waiting for a signature"] };
   if (!received) return { ok: false, problems: ["the journey does not say what the first order delivered"] };
+  if ((want.tail === "swap") !== (plan.compiled?.rail === "empseal"))
+    return { ok: false, problems: ["the second order does not match the committed journey type"] };
+  if (want.tail === "swap" && (received.asset !== want.viaAsset || received.chain !== want.toAsset.split("/")[0]))
+    return { ok: false, problems: ["the received asset does not match the committed swap"] };
   const r = checkPlan(plan, { fromAsset: received.asset, amount: received.amount, toAsset: want.toAsset, sender: want.sender, recipient: want.recipient, now: want.now });
   return r.ok ? r : { ...r, problems: r.problems.map((p) => `second order: ${p}`) };
 }

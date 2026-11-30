@@ -5,9 +5,7 @@ import { getExplorerTxUrl } from "../../../design-system/data/explorers";
 import { MicroLabel, wk } from "../../../design-system/widgetKit";
 import { statusLabel } from "./offerView";
 import type { CompositionStatus, IntentStatus } from "./types";
-import DepositInstructions from "./DepositInstructions";
-import type { CrossV2Client } from "./client";
-import type { DepositInstruction } from "./planCheck";
+import DepositInstructions, { type DepositInstructionsProps } from "./DepositInstructions";
 
 export interface CrossV2ExecutionPanelProps {
   stepNote: string | null;
@@ -28,7 +26,7 @@ export interface CrossV2ExecutionPanelProps {
   onDone: () => void;
   /** Closes the panel on an unfinished transfer (it stays in the history). Absent while the page is signing its steps. */
   onHide?: () => void;
-  deposit?: { instruction: DepositInstruction; rail: string; sourceAddress: string; client: CrossV2Client };
+  deposit?: Omit<DepositInstructionsProps, "intentId">;
 }
 
 type StageState = "done" | "active" | "todo" | "warn" | "bad";

@@ -173,7 +173,7 @@ export interface BelowMinimum {
 /** POST /v2/journeys/quote. `two_hop` is two separate orders (plan section 6); `none` still carries the quote (with any withheld offers). */
 export type JourneyPlanResponse =
   | { kind: "direct"; quote: WireQuoteResponse }
-  | { kind: "two_hop"; journey: JourneyQuote; via: { chain: string; asset: string }; execution: { hop1: { plan: WirePlan }; hop2Preview: { plan: WirePlan } } }
+  | { kind: "two_hop"; tail?: "swap"; journey: JourneyQuote; via: { chain: string; asset: string }; execution: { hop1: { plan: WirePlan }; hop2Preview: { plan: WirePlan } } }
   | { kind: "none"; code: "two_hop_second_signature_pending_d11" | "no_eligible_route" | string; reason: string; quote: WireQuoteResponse };
 
 export interface HumanAcceptance {
@@ -203,6 +203,7 @@ export interface CorridorsResponse {
 export interface JourneyLeg {
   intentId: string;
   status: string;
+  kind?: "transfer" | "swap";
   attempt?: number;
   expired?: boolean;
 }

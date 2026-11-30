@@ -17,6 +17,7 @@
     "test:run": "vitest run"
   },
   "dependencies": {
+    "@cosmjs/stargate": "0.39.0",
     "@hookform/resolvers": "^5.2.2",
     "@radix-ui/react-dialog": "^1.1.15",
     "@radix-ui/react-label": "^2.1.8",
@@ -29,13 +30,18 @@
     "@radix-ui/react-tooltip": "^1.2.8",
     "@rainbow-me/rainbowkit": "^2.1.2",
     "@reduxjs/toolkit": "^2.2.1",
+    "@reown/appkit": "1.8.21",
+    "@reown/appkit-adapter-solana": "1.8.21",
+    "@reown/appkit-adapter-wagmi": "1.8.21",
     "@solana/web3.js": "^1.98.4",
     "@tanstack/react-query": "^5.40.0",
+    "@wagmi/core": "2.22.1",
     "animejs": "^4.5.0",
     "axios": "^1.7.2",
     "bitcoinjs-lib": "7.0.1",
     "chart.js": "^4.4.3",
     "class-variance-authority": "^0.7.1",
+    "cosmjs-types": "0.11.0",
     "empx-swap-sdk": "2.4.0",
     "ethers": "^6.13.4",
     "framer-motion": "^12.38.0",
@@ -56,10 +62,11 @@
     "react-redux": "^9.1.0",
     "react-router-dom": "^6.22.1",
     "react-toastify": "^11.0.2",
+    "ripple-binary-codec": "2.11.0",
     "swiper": "^11.0.6",
     "tailwind-merge": "^3.5.0",
     "viem": "^2.52.0",
-    "wagmi": "^2.9.8",
+    "wagmi": "2.19.5",
     "web3": "^4.16.0",
     "wouter": "^3.9.0",
     "zod": "^3.25.76",
@@ -89,10 +96,14 @@
     "vitest": "^2.1.8"
   },
   "overrides": {
-    "@walletconnect/core": "2.23.9"
+    "@walletconnect/core": "2.23.9",
+    "@reown/appkit-adapter-wagmi": {
+      "@wagmi/connectors": "6.2.0"
+    }
   },
   "resolutions": {
-    "@walletconnect/core": "2.23.9"
+    "@walletconnect/core": "2.23.9",
+    "@reown/appkit-adapter-wagmi/@wagmi/connectors": "6.2.0"
   },
   "packageManager": "yarn@1.22.22+sha512.a6b2f7906b721bba3d67d4aff083df04dad64c399707841b7acf00f6b133b7ac24255f2652fa22ae3534329dc6180534e98d17432037ff6fd140556e2bb3137e"
 }

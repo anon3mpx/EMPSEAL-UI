@@ -162,6 +162,26 @@ describe("composition tracking", () => {
     unmount();
     vi.unstubAllGlobals();
   });
+  it("keeps a submitted intent with its original wallet after an account change", async () => {
+    const mem = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (key: string) => mem.get(key) ?? null, setItem: (key: string, value: string) => void mem.set(key, value) });
+    const client = { status: vi.fn(async () => parked({}, "delivered")) } as unknown as CrossV2Client;
+    const nextWallet = "0x" + "a3".repeat(20);
+    const { result, rerender, unmount } = renderHook(({ sender }: { sender: string }) => useV2Intent(client, sender, null, String), {
+      initialProps: { sender: SENDER },
+    });
+    act(() => result.current.track({
+      intentId: "original-account", sender: SENDER, createdAt: 1, fromChain: "eip155:8453", toChain: "eip155:10", toAsset: "x", sourceTxs: [],
+    }));
+    rerender({ sender: nextWallet });
+    await waitFor(() => expect(result.current.status?.status).toBe("delivered"));
+    expect(result.current.intentId).toBe("original-account");
+    expect(result.current.stored?.sender).toBe(SENDER);
+    expect(openIntents(SENDER).find((i) => i.intentId === "original-account")?.lastStatus).toBe("delivered");
+    expect(openIntents(nextWallet)).toEqual([]);
+    unmount();
+    vi.unstubAllGlobals();
+  });
 });
 
 describe("execution panel close", () => {

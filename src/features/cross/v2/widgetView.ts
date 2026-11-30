@@ -3,7 +3,7 @@
 import { formatUnits } from "viem";
 import type { RouteHop } from "../../../design-system/components";
 import type { RailCardData } from "../../../design-system/widgetKit";
-import type { JourneyQuote, WireAmount, WireOffer } from "./types";
+import type { JourneyQuote, WireAmount, WireOffer, WirePlan } from "./types";
 import type { PlanCheck } from "./planCheck";
 
 export interface CheckedOffer {
@@ -133,6 +133,29 @@ export function selectedOfferView(
     relayerFeeUSD: feeUsd(j.fees.relayerGas.amounts, priceOf),
     slippageBps: j.slippage?.toleranceBps,
     feeRows: feeBreakdownRows(j, { ticker, priceOf, sponsored }),
+  };
+}
+
+/** Funding transactions run every time; token approvals only run when allowance is insufficient. */
+export function sourceSwapReviewRow(plan: WirePlan | undefined, ticker: (asset: string) => string) {
+  const leg = plan?.valueLegs?.[0];
+  if (!plan || leg?.leg !== "source_swap") return;
+
+  let hasSwap = false, transactions = 0, approvals = 0;
+  for (const step of plan.steps) {
+    if (step.walletMode === "server" || step.readiness !== "executable") continue;
+    if (step.type === "tx" || (step.type === "deposit" && step.chain.startsWith("eip155:"))) {
+      transactions++;
+      if (step.id === "source-swap" && step.type === "tx") hasSwap = true;
+    } else if (step.type === "approve") {
+      approvals++;
+    }
+  }
+  if (!hasSwap) return;
+  const extra = approvals === 0 ? "" : approvals === 1 ? " + approval if needed" : ` + up to ${approvals} approvals if needed`;
+  return {
+    label: `Swap ${ticker(leg.input.asset)} → ${ticker(leg.output.asset)}`,
+    value: `${transactions} wallet transaction${transactions === 1 ? "" : "s"}${extra}`,
   };
 }
 

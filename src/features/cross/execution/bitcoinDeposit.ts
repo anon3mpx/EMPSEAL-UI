@@ -1,4 +1,7 @@
 import * as bitcoin from "bitcoinjs-lib";
+import { xversePaymentAccount, xverseProvider, xverseRedeemScript, xverseRequest } from "@/lib/wallet/adapters/impl/xverse";
+import type { XverseBtcProvider } from "@/lib/wallet/adapters/impl/xverse";
+import type { BitcoinDepositProviderName } from "@/lib/wallet/adapters/types";
 
 const BTC_DUST_SATS = 546n;
 const MAX_MEMO_BYTES = 80;
@@ -47,7 +50,7 @@ export type PhantomBtcProvider = {
   ) => Promise<Uint8Array>;
 };
 
-type BtcExecutionProvider = UniSatBtcProvider | PhantomBtcProvider;
+type BtcExecutionProvider = UniSatBtcProvider | PhantomBtcProvider | XverseBtcProvider;
 declare global {
   interface Window {
     unisat?: UniSatBtcProvider;
@@ -63,8 +66,8 @@ export interface BitcoinDepositInput {
   memo?: string;
   feeRateSatsPerVb: number;
   sourceAddress: string;
-  providerName: "unisat" | "phantom";
-  provider?: UniSatBtcProvider | PhantomBtcProvider;
+  providerName: BitcoinDepositProviderName;
+  provider?: BtcExecutionProvider;
   loadUtxos?: (address: string) => Promise<unknown[]>;
   finalizeSignedPsbt?: (signedPsbt: Uint8Array) => string;
   broadcastRawTransaction?: (rawTxHex: string) => Promise<string>;
@@ -90,35 +93,40 @@ export async function sendBitcoinDeposit({
 }: BitcoinDepositInput): Promise<string> {
   if (amountSats <= 0n) throw new Error("BTC deposit amount must be greater than zero.");
   if (!Number.isFinite(feeRateSatsPerVb) || feeRateSatsPerVb <= 0) throw new Error("BTC fee rate must be positive.");
-  const sourceScript = getWitnessSourceScript(sourceAddress);
-  const inputVBytes = estimateWitnessInputVBytes(sourceScript);
   const memo = Uint8Array.from(new TextEncoder().encode(memoText ?? ""));
   if (memo.length > MAX_MEMO_BYTES) {
     throw new Error("Bitcoin memo is too large for a standard OP_RETURN output.");
   }
 
-  const walletKind = providerName;
-
-  const executionProvider = provider ?? getDefaultBtcProvider(walletKind);
-  let uniSatProvider: UniSatBtcProvider | undefined;
-  let phantomProvider: PhantomBtcProvider | undefined;
-  let rawUtxos: unknown[];
-  if (walletKind === "unisat") {
-    if (!isUniSatProvider(executionProvider)) {
-      throw new Error("UniSat is required to sign and broadcast the BTC deposit.");
+  const executionProvider = provider ?? getDefaultBtcProvider(providerName);
+  let uniSat: UniSatBtcProvider | undefined;
+  let phantom: PhantomBtcProvider | undefined;
+  let xverse: XverseBtcProvider | undefined;
+  let redeemScript: Uint8Array | undefined;
+  const sourceScript = bitcoin.address.toOutputScript(sourceAddress, bitcoin.networks.bitcoin);
+  if (providerName === "unisat" && isUniSatProvider(executionProvider)) {
+    uniSat = executionProvider;
+    await assertMainnet(uniSat);
+    if ((await uniSat.getAccounts?.())?.[0] !== sourceAddress)
+      throw new Error("Connected UniSat account does not match the BTC source wallet for this quote.");
+  } else if (providerName === "phantom" && isPhantomProvider(executionProvider)) {
+    phantom = executionProvider;
+    const accounts = await phantom.requestAccounts?.();
+    if (accounts?.find((account) => account.purpose === "payment")?.address !== sourceAddress)
+      throw new Error("Connected Phantom BTC payment account does not match the BTC source wallet for this quote.");
+  } else if (providerName === "xverse" && executionProvider && "request" in executionProvider) {
+    xverse = executionProvider;
+    const payment = await xversePaymentAccount(xverse, false);
+    if (payment.address !== sourceAddress)
+      throw new Error("Connected Xverse payment account does not match the BTC source wallet for this quote.");
+    if (sourceScript[0] === bitcoin.opcodes.OP_HASH160) {
+      redeemScript = xverseRedeemScript(sourceAddress, payment.publicKey);
+      if (!redeemScript) throw new Error("Xverse's payment key does not match the wrapped SegWit address.");
     }
-    uniSatProvider = executionProvider;
-    await assertMainnet(uniSatProvider);
-    await assertUniSatProviderOwnsAddress(uniSatProvider, sourceAddress);
-    rawUtxos = await readProviderUtxos(uniSatProvider);
-  } else {
-    if (!isPhantomProvider(executionProvider)) {
-      throw new Error("Phantom BTC is required to sign the BTC deposit.");
-    }
-    phantomProvider = executionProvider;
-    await assertPhantomProviderOwnsAddress(phantomProvider, sourceAddress);
-    rawUtxos = await loadUtxos(sourceAddress);
-  }
+  } else throw new Error("Choose a Bitcoin wallet that supports PSBT deposits.");
+  const inputVBytes = redeemScript ? 91 : estimateWitnessInputVBytes(sourceScript);
+  const rawUtxos = uniSat?.getBitcoinUtxos ? await uniSat.getBitcoinUtxos()
+    : uniSat?.getUnspentOutputs ? await uniSat.getUnspentOutputs() : await loadUtxos(sourceAddress);
 
   const utxos = normalizeUtxos(rawUtxos).sort((a, b) => (a.value > b.value ? -1 : a.value < b.value ? 1 : 0));
   const selected = selectUtxos({
@@ -139,6 +147,7 @@ export async function sendBitcoinDeposit({
         script: sourceScript,
         value: utxo.value,
       },
+      ...(redeemScript ? { redeemScript } : {}),
     });
   }
 
@@ -160,44 +169,45 @@ export async function sendBitcoinDeposit({
     });
   }
 
-  const isTaproot = sourceScript.length === 34 && sourceScript[0] === 0x51;
-  if (walletKind === "unisat") {
-    if (!uniSatProvider) {
-      throw new Error("UniSat is required to sign and broadcast the BTC deposit.");
-    }
-    const signedPsbt = await uniSatProvider.signPsbt(psbt.toHex(), {
+  const indexes = selected.utxos.map((_, index) => index);
+  if (uniSat) {
+    const signed = await uniSat.signPsbt(psbt.toHex(), {
       autoFinalized: true,
-      toSignInputs: selected.utxos.map((_, index) => ({
-        index,
-        address: sourceAddress,
-        ...(isTaproot ? { useTweakedSigner: true } : {}),
+      toSignInputs: indexes.map((index) => ({
+        index, address: sourceAddress,
+        ...(sourceScript[0] === bitcoin.opcodes.OP_1 ? { useTweakedSigner: true } : {}),
       })),
     });
+    assertSameUnsignedTx(psbt, bitcoin.Psbt.fromHex(signed));
     onBroadcasting?.();
-    const txid = await uniSatProvider.pushPsbt(signedPsbt);
-    if (typeof txid !== "string" || !txid.trim()) {
-      throw new Error("UniSat broadcast did not return a BTC transaction id.");
-    }
-    return txid.trim();
+    return checkedTxid(await uniSat.pushPsbt(signed));
   }
-
-  if (!phantomProvider) {
-    throw new Error("Phantom BTC is required to sign the BTC deposit.");
+  let signedBytes: Uint8Array;
+  if (phantom) {
+    signedBytes = await phantom.signPSBT(psbt.toBuffer(), { inputsToSign: [{ address: sourceAddress, signingIndexes: indexes }] });
+  } else {
+    const result = await xverseRequest(xverse!, "signPsbt", {
+      psbt: psbt.toBase64(), signInputs: { [sourceAddress]: indexes }, broadcast: false,
+    });
+    if (!result || typeof result !== "object" || !("psbt" in result) || typeof result.psbt !== "string")
+      throw new Error("Xverse did not return a signed Bitcoin PSBT.");
+    signedBytes = bitcoin.Psbt.fromBase64(result.psbt).toBuffer();
   }
-  const signedPsbt = await phantomProvider.signPSBT(psbt.toBuffer(), {
-    inputsToSign: [
-      {
-        address: sourceAddress,
-        signingIndexes: selected.utxos.map((_, index) => index),
-      },
-    ],
-  });
-  const raw = finalizeSignedPsbt(signedPsbt);
+  assertSameUnsignedTx(psbt, bitcoin.Psbt.fromBuffer(signedBytes));
+  const raw = finalizeSignedPsbt(signedBytes);
   onBroadcasting?.();
-  const txid = await broadcastRawTransaction(raw);
-  if (typeof txid !== "string" || !txid.trim()) {
+  return checkedTxid(await broadcastRawTransaction(raw));
+}
+
+function assertSameUnsignedTx(expected: bitcoin.Psbt, signed: bitcoin.Psbt) {
+  const a = expected.data.globalMap.unsignedTx.toBuffer(), b = signed.data.globalMap.unsignedTx.toBuffer();
+  if (a.length !== b.length || a.some((byte, i) => byte !== b[i]))
+    throw new Error("The wallet changed the Bitcoin transaction; nothing was broadcast.");
+}
+
+function checkedTxid(txid: string): string {
+  if (typeof txid !== "string" || !/^[a-f0-9]{64}$/i.test(txid.trim()))
     throw new Error("Bitcoin broadcaster did not return a BTC transaction id.");
-  }
   return txid.trim();
 }
 
@@ -213,49 +223,28 @@ export async function recommendedBtcFeeRate(fetcher: typeof fetch = fetch): Prom
     return { rate: DEFAULT_FEE_RATE_SATS_PER_VBYTE, fallback: true };
   }
 }
-function getDefaultBtcProvider(kind: "unisat" | "phantom"): BtcExecutionProvider | undefined {
+function getDefaultBtcProvider(kind: BitcoinDepositProviderName): BtcExecutionProvider | undefined {
   if (typeof window === "undefined") return undefined;
+  if (kind === "xverse") {
+    const active = xverseProvider();
+    return active?.canSign ? active.provider : undefined;
+  }
   return kind === "unisat" ? window.unisat : window.phantom?.bitcoin;
 }
 
 function isUniSatProvider(provider: BtcExecutionProvider | undefined): provider is UniSatBtcProvider {
-  return Boolean(provider && "signPsbt" in provider && "pushPsbt" in provider);
+  return Boolean(provider && "signPsbt" in provider && typeof provider.signPsbt === "function" && typeof provider.pushPsbt === "function");
 }
 
 function isPhantomProvider(provider: BtcExecutionProvider | undefined): provider is PhantomBtcProvider {
-  return Boolean(provider && "signPSBT" in provider);
+  return Boolean(provider && "signPSBT" in provider && typeof provider.signPSBT === "function");
 }
 
 async function assertMainnet(provider: UniSatBtcProvider) {
   const network = await provider.getNetwork?.();
-  if (!network) return;
-  const normalized = network.toLowerCase();
-  if (normalized !== "livenet" && normalized !== "mainnet") {
+  if (!network || !/^(livenet|mainnet)$/i.test(network)) {
     throw new Error(`Switch UniSat to Bitcoin mainnet before executing. Current network: ${network}.`);
   }
-}
-
-async function assertUniSatProviderOwnsAddress(provider: UniSatBtcProvider, sourceAddress: string) {
-  const accounts = await provider.getAccounts?.();
-  if (!accounts?.length) return;
-  if (!accounts.includes(sourceAddress)) {
-    throw new Error("Connected UniSat account does not match the BTC source wallet for this quote.");
-  }
-}
-
-async function assertPhantomProviderOwnsAddress(provider: PhantomBtcProvider, sourceAddress: string) {
-  const accounts = await provider.requestAccounts?.();
-  if (!accounts?.length) return;
-  const payment = accounts.find((account) => account.purpose === "payment") ?? accounts[0];
-  if (payment?.address !== sourceAddress) {
-    throw new Error("Connected Phantom BTC account does not match the BTC source wallet for this quote.");
-  }
-}
-
-async function readProviderUtxos(provider: UniSatBtcProvider): Promise<unknown[]> {
-  if (provider.getBitcoinUtxos) return provider.getBitcoinUtxos();
-  if (provider.getUnspentOutputs) return provider.getUnspentOutputs();
-  throw new Error("UniSat does not expose spendable BTC UTXOs in this browser session.");
 }
 
 function normalizeUtxos(raw: unknown[]): BtcUtxo[] {
@@ -278,12 +267,6 @@ function normalizeUtxos(raw: unknown[]): BtcUtxo[] {
   });
 }
 
-function getWitnessSourceScript(address: string): Uint8Array {
-  const script = bitcoin.address.toOutputScript(address, bitcoin.networks.bitcoin);
-  estimateWitnessInputVBytes(script);
-  return script;
-}
-
 function estimateWitnessInputVBytes(script: Uint8Array): number {
   if (script.length === 22 && script[0] === 0x00 && script[1] === 0x14) {
     return 68;
@@ -291,7 +274,7 @@ function estimateWitnessInputVBytes(script: Uint8Array): number {
   if (script.length === 34 && script[0] === 0x51 && script[1] === 0x20) {
     return 58;
   }
-  throw new Error("BTC execution supports native SegWit UniSat accounts only (bc1q or bc1p).");
+  throw new Error("BTC execution supports native SegWit or verified wrapped SegWit payment accounts only.");
 }
 
 function selectUtxos(input: { utxos: BtcUtxo[]; amount: bigint; dust: bigint; feeRate: number; inputVBytes: number; memoBytes?: number }) {
@@ -358,7 +341,9 @@ function finalizeBitcoinPsbt(signedPsbt: Uint8Array): string {
   const psbt = bitcoin.Psbt.fromBuffer(signedPsbt, {
     network: bitcoin.networks.bitcoin,
   });
-  psbt.finalizeAllInputs();
+  psbt.data.inputs.forEach((input, index) => {
+    if (!input.finalScriptWitness && !input.finalScriptSig) psbt.finalizeInput(index);
+  });
   return psbt.extractTransaction().toHex();
 }
 

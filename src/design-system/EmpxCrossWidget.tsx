@@ -66,8 +66,10 @@ export type CrossRailsState = "idle" | "loading" | "refreshing" | "error" | "emp
 export interface CrossQuoteTiming {
   issuedAt?: number | null;
   validMs?: number | null;
-  /** Offered once the quote expires — cross quotes don't auto-refresh. */
+  /** Offered once the quote expires. The page re-quotes before expiry on its own. */
   onRefresh: () => void;
+  /** A re-quote is already in flight: the row says so and the button waits for it. */
+  refreshing?: boolean;
 }
 
 export interface CrossGasDrop {
@@ -213,9 +215,10 @@ export default function EmpxCrossWidget({
   onConnect,
 }: EmpxCrossWidgetProps) {
   const lifecycle = useQuoteLifecycle({
-    issuedAt: quote?.issuedAt,
-    validMs: quote?.validMs,
-    onRefresh: quote?.onRefresh,
+    issuedAt: quote?.issuedAt, validMs: quote?.validMs,
+    onRefresh: quote?.onRefresh, refreshing: quote?.refreshing,
+    // As in the swap widget: the flow re-quotes before expiry, so an expiry-only unlock would never come.
+    manualUnlockMs: quote?.validMs ? Math.min(30_000, quote.validMs / 2) : undefined,
   });
   const amountEntered = Number((fromAmount || "0").replace(/,/g, "")) > 0;
   const ctaState: CtaState = !walletConnected

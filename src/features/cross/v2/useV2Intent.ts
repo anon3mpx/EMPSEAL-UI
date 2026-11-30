@@ -55,13 +55,8 @@ export function useV2Intent(client: CrossV2Client, sender: string | undefined, w
   const intentId = stored?.intentId ?? null;
   const reloadHistory = useCallback(() => setHistory(sender ? openIntents(sender) : []), [sender]);
 
-  // A new wallet starts with nothing open; its earlier transfers are in the history.
-  useEffect(() => {
-    setStored(null);
-    setStatus(null);
-    setComposition(null);
-    reloadHistory();
-  }, [reloadHistory]);
+  const trackingSender = stored?.sender;
+  useEffect(() => { reloadHistory(); }, [reloadHistory]);
 
   useEffect(() => {
     if (!intentId) return;
@@ -76,9 +71,9 @@ export function useV2Intent(client: CrossV2Client, sender: string | undefined, w
         setStatus(s);
         setComposition(combined);
         setPollError(null);
-        if (sender) {
-          noteIntentStatus(sender, intentId, combined ? combined.state : s.status);
-          reloadHistory();
+        if (trackingSender) {
+          noteIntentStatus(trackingSender, intentId, combined ? combined.state : s.status);
+          if (trackingSender === sender) reloadHistory();
         }
         if (combined ? combined.state !== "in_progress" : TERMINAL_STATUSES.has(s.status)) return;
       } catch (e) {
@@ -93,22 +88,23 @@ export function useV2Intent(client: CrossV2Client, sender: string | undefined, w
       ctl.abort();
       clearTimeout(timer);
     };
-  }, [client, intentId, stored?.compositionId, sender, nonce, describeError, reloadHistory]);
+  }, [client, intentId, stored?.compositionId, trackingSender, sender, nonce, describeError, reloadHistory]);
 
   const track = useCallback(
     (i: StoredIntent) => {
-      if (sender) rememberIntent(sender, i);
+      const owner = i.sender ?? sender;
+      if (owner) rememberIntent(owner, i);
       reloadHistory();
       // Re-tracking the same transfer (a new transaction was sent) keeps its status; a new one starts empty.
       if (stored?.intentId !== i.intentId) setStatus(null);
       if (stored?.intentId !== i.intentId) setComposition(null);
-      setStored(i);
+      setStored({ ...i, sender: owner });
     },
     [sender, stored?.intentId, reloadHistory],
   );
 
   const claim = useCallback(async (): Promise<string | null> => {
-    const tx = claimTx(status, sender);
+    const tx = claimTx(status, wallet?.address);
     if (!tx || !wallet) return "This delivery can't be claimed from here.";
     setClaiming(true);
     try {
@@ -121,7 +117,7 @@ export function useV2Intent(client: CrossV2Client, sender: string | undefined, w
     } finally {
       setClaiming(false);
     }
-  }, [status, sender, wallet, describeError]);
+  }, [status, wallet, describeError]);
 
   // Closes the panel; the transfer stays in the history.
   const clear = useCallback(() => {

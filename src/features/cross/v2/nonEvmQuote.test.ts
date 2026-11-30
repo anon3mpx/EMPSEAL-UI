@@ -45,6 +45,9 @@ vi.mock("../../../design-system/EmpxCrossWidget", () => ({
     railsMessage?: string;
     onSelectFromChain: () => void;
     onSelectToChain: () => void;
+    walletConnected: boolean;
+    connectLabel?: string;
+    onConnect: () => void;
     swapDisabled: boolean;
   }) =>
     createElement(
@@ -54,7 +57,9 @@ vi.mock("../../../design-system/EmpxCrossWidget", () => ({
       createElement("button", { onClick: p.onSelectToChain }, "Destination chain"),
       p.destinationSlot,
       createElement("p", null, p.railsMessage),
-      createElement("button", { disabled: p.swapDisabled }, "Review route"),
+      p.walletConnected
+        ? createElement("button", { disabled: p.swapDisabled }, "Review route")
+        : createElement("button", { onClick: p.onConnect }, p.connectLabel),
     ),
 }));
 vi.mock("../../../design-system/components", () => {
@@ -148,7 +153,8 @@ describe("non-EVM quotes", () => {
     fireEvent.blur(document.getElementById("cross-v2-recipient")!);
     await settle();
     expect(mocks.quote).not.toHaveBeenCalled();
-    expect((screen.getByRole("button", { name: "Review route" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Add recipient on Bitcoin" }));
+    expect(document.activeElement?.id).toBe("cross-v2-recipient");
     expect(screen.getByTestId("destination-address-wrong-chain").textContent).toContain("EVM");
   });
 });

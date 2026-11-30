@@ -3,15 +3,12 @@
 // Backwards-compatible: callers passing a flat WalletOption[] (no `kind`)
 // still render a single ungrouped list (legacy behaviour).
 //
-// New: pass entries with `kind` (evm / solana / bitcoin / tron / cosmos)
-// and the modal groups them into sections.  Per chain-kind disclosure
-// covers the "address-only retrieval" caveat for non-EVM adapters per
-// src/lib/wallet/adapters/types.ts ("Signing flows deferred to Phase B").
+// Entries with a kind are grouped by chain. A wallet may expose only an address.
 
 import { ReactNode } from "react";
 import Modal from "./Modal";
 
-export type WalletKind = "evm" | "solana" | "bitcoin" | "tron" | "cosmos";
+export type WalletKind = "evm" | "solana" | "bitcoin" | "tron" | "cosmos" | "xrp" | "ada";
 
 export interface WalletOption {
   id: string;
@@ -42,12 +39,14 @@ interface WalletModalProps {
 const KIND_HEADER: Record<WalletKind, { label: string; hint: string }> = {
   evm:     { label: "EVM",     hint: "Browser extension / WalletConnect" },
   solana:  { label: "Solana",  hint: "Read-only address connection" },
-  bitcoin: { label: "Bitcoin", hint: "Read-only address connection" },
+  bitcoin: { label: "Bitcoin", hint: "Payment address; PSBT signing where supported" },
   tron:    { label: "Tron",    hint: "Read-only address connection" },
   cosmos:  { label: "Cosmos",  hint: "Read-only address connection" },
+  xrp:     { label: "XRP Ledger", hint: "Read-only address connection" },
+  ada:     { label: "Cardano", hint: "Mainnet payment address only" },
 };
 
-const KIND_ORDER: WalletKind[] = ["evm", "solana", "bitcoin", "tron", "cosmos"];
+const KIND_ORDER: WalletKind[] = ["evm", "solana", "bitcoin", "tron", "cosmos", "xrp", "ada"];
 
 export default function WalletModal({ open, onClose, wallets, onSelect, kindFilter, title }: WalletModalProps) {
   // Filter

@@ -212,7 +212,7 @@ function MyRoutes() {
             <Route path="/portfolio-v2" element={<V2Wrapper><PortfolioPageV2 /></V2Wrapper>} />
             <Route path="/swap-v2" element={<V2Wrapper><SwapPageV2 /></V2Wrapper>} />
             {/* V1 | V2 cross-chain engine chooser (VITE_CROSS_ENGINES); see src/features/cross/engine.ts. */}
-            <Route path="/cross-v2" element={<V2Wrapper><CrossEnginePage /></V2Wrapper>} />
+            <Route path="/cross-v2" element={<><CrossEnginePage /><AppToastContainer /></>} />
             {/* Bridge + Ramp disabled for now (also disabled in the nav) — direct
                 URLs redirect to Swap. Restore by swapping these back:
                 <Route path="/bridge-v2" element={<V2Wrapper><BridgePageV2 /></V2Wrapper>} /> */}

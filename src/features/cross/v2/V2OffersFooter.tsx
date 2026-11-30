@@ -25,6 +25,12 @@ export interface V2OffersFooterProps {
 
 const chainName = (caip2: string) => v2ChainById(Number(caip2.split(":")[1]))?.name ?? caip2;
 
+export function swapTailCopy(twoHop: TwoHopInfo, ticker: V2OffersFooterProps["ticker"]): string | undefined {
+  if (twoHop.quote.tail !== "swap") return;
+  const rail = railDisplayName(twoHop.quote.execution.hop1.plan.compiled.rail);
+  return `Two steps: ${rail} delivers ${ticker(twoHop.viaAsset)} to your wallet on ${chainName(twoHop.viaChain)}, then you sign a swap to ${ticker(twoHop.journey.toAsset)}.`;
+}
+
 export default function V2OffersFooter(props: V2OffersFooterProps) {
   const { substitutes, twoHop, selectedPlanId, twoHopSelected, onPickTwoHop, ticker, onPick } = props;
   const below = props.belowMinimum ?? [];
@@ -48,9 +54,8 @@ export default function V2OffersFooter(props: V2OffersFooterProps) {
       {twoHop && (
         <Group label="Two-step route">
           <p style={{ margin: 0, fontSize: 11, lineHeight: 1.55, color: wk.t2 }}>
-            This transfer needs two orders, via {chainName(twoHop.viaChain)} ({ticker(twoHop.viaAsset)}), expected to deliver{" "}
-            {formatUnitsShort(twoHop.journey.expectedOutput)} {ticker(twoHop.journey.expectedOutput.asset)}. You sign the first order now and the
-            second once the first lands; in between, the funds wait in your own wallet on {chainName(twoHop.viaChain)}.
+            {swapTailCopy(twoHop, ticker) ?? `This transfer needs two orders, via ${chainName(twoHop.viaChain)} (${ticker(twoHop.viaAsset)}), expected to deliver ${
+              formatUnitsShort(twoHop.journey.expectedOutput)} ${ticker(twoHop.journey.expectedOutput.asset)}. You sign the first order now and the second once the first lands; in between, the funds wait in your own wallet on ${chainName(twoHop.viaChain)}.`}
           </p>
           {twoHop.journey.assessment && twoHop.journey.assessment.status !== "acceptable" && (
             <p style={{ margin: 0, fontSize: 11, color: wk.warn }}>{twoHop.journey.assessment.label}. Using this route accepts this.</p>

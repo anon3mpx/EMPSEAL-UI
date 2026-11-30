@@ -22,6 +22,7 @@ export interface V2QuoteInput {
   sender?: string;
   sourceAddress?: string;
   recipient?: string;
+  connectedEvmAddress?: string;
   /** Stops the expiry re-quote (confirm modal open, or executing). */
   paused?: boolean;
 }
@@ -63,6 +64,8 @@ export interface V2QuoteState {
   forNewInput: boolean;
   /** Routes on screen came from the stream and more may still arrive (the final result is not in yet). */
   streaming: boolean;
+  /** A re-quote of the transfer on screen is in flight (the shown offers are still the previous ones). */
+  refreshing: boolean;
   refresh: () => void;
 }
 
@@ -77,6 +80,12 @@ const DEBOUNCE_MS = 450;
 const EXPIRY_LEAD_MS = 3_000;
 /** Prices move: re-quote at least this often, even when the server's plans stay valid longer (a held-back plan can be valid for 30 min). */
 const REFRESH_MAX_MS = 60_000;
+const REQUOTE_MIN_WAIT_MS = 5_000;
+
+/** When to start the expiry re-quote: early enough that a quote as slow as the last one lands before this one expires. */
+export function requoteDelayMs(q: { issuedAt: number; validMs: number; latencyMs: number; now: number }): number {
+  return Math.max(REQUOTE_MIN_WAIT_MS, q.issuedAt + q.validMs - EXPIRY_LEAD_MS - q.latencyMs - q.now);
+}
 /** After a failed quote: retry in 10 s, then 20, 40, 60 s (never a tight loop against a slow server). */
 const retryDelayMs = (failures: number) => Math.min(60_000, 10_000 * 2 ** Math.max(0, failures - 1));
 
@@ -100,9 +109,12 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
   const shownKey = useRef<string | null>(null);
   const [nonce, setNonce] = useState(0);
   const hasOffers = useRef(false);
+  // A quote takes many seconds (every rail answers); a refresh request during one must not abort it and start over.
+  const inFlight = useRef(false);
+  const latencyMs = useRef(0);
   hasOffers.current = offers.length > 0 || withheld.length > 0;
 
-  const { fromAsset, fromDecimals, toAsset, amount, recipient, paused } = input;
+  const { fromAsset, fromDecimals, toAsset, amount, recipient, connectedEvmAddress, paused } = input;
   const fromChainId = chainIdOfCaip2(fromAsset.split("/")[0]);
   const toChainId = chainIdOfCaip2(toAsset.split("/")[0]);
   const sender = (isNonEvmChain(fromChainId) ? input.sourceAddress : input.sender)?.trim();
@@ -128,6 +140,7 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
     const to = recipient?.trim() || (isNonEvmChain(toChainId) ? undefined : input.sender?.trim());
     const ready = Boolean(sender && to && fromChainId !== undefined && toChainId !== undefined && addressValidFor(fromChainId, sender) && addressValidFor(toChainId, to) && base > 0n && fromAsset !== toAsset);
     if (!ready) {
+      inFlight.current = false;
       setStreaming(false);
       shownKey.current = null;
       setForNewInput(false);
@@ -139,10 +152,12 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
     }
     const ctl = new AbortController();
     // Show the fetch at once (not after the typing pause): the offers on screen are for the previous input until the new quote lands.
-    const key = [fromAsset, fromDecimals, toAsset, base.toString(), sender, to].join("|");
+    const key = [fromAsset, fromDecimals, toAsset, base.toString(), sender, to, connectedEvmAddress].join("|");
     setForNewInput(key !== shownKey.current);
     setState(hasOffers.current ? "refreshing" : "loading");
+    inFlight.current = true;
     const timer = setTimeout(async () => {
+      const started = Date.now();
       setError(null);
       const check = <T extends WireOffer>(offer: T, asset: string, allowHeldBack = false) => ({
         offer,
@@ -167,11 +182,13 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
       };
       try {
         const res = await client.journeyQuote(
-          { fromAsset, amount: base.toString(), decimals: fromDecimals, toAsset, sender: sender!, recipient: to!, maxTier: 3 },
+          { fromAsset, amount: base.toString(), decimals: fromDecimals, toAsset, sender: sender!, recipient: to!, maxTier: 3, ...(connectedEvmAddress ? { connectedEvmAddress } : {}) },
           ctl.signal,
           onPartial,
         );
         if (ctl.signal.aborted) return;
+        inFlight.current = false;
+        latencyMs.current = Date.now() - started;
         const now = Math.floor(Date.now() / 1000);
         const q: WireQuoteResponse = res.kind === "two_hop" ? { plans: [] } : res.quote ?? { plans: [] };
         const plans = Array.isArray(q.plans) ? q.plans : [];
@@ -195,7 +212,7 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
         setNoneReason(res.kind === "none" ? res.reason : null);
         setTwoHop(
           res.kind === "two_hop"
-            ? { viaChain: res.via.chain, viaAsset: res.via.asset, journey: res.journey, quote: res, check: checkTwoHop(res, { fromAsset, amount: base.toString(), toAsset, sender: sender!, recipient: to!, now }) }
+            ? { viaChain: res.via.chain, viaAsset: res.via.asset, journey: res.journey, quote: res, check: checkTwoHop(res, { fromAsset, amount: base.toString(), toAsset, sender: sender!, recipient: to!, connectedEvmAddress, now }) }
             : null,
         );
         setDegraded(q.degraded === true);
@@ -208,6 +225,7 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
         setState(checked.length ? "ready" : "empty");
       } catch (e) {
         if (ctl.signal.aborted) return;
+        inFlight.current = false;
         setStreaming(false);
         // the routes already streamed are real plans for this input: keep them rather than blank the page (the expiry re-quote still runs)
         if (streamed) {
@@ -230,12 +248,12 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
       ctl.abort();
       clearTimeout(timer);
     };
-  }, [client, fromAsset, fromDecimals, toAsset, amount, sender, recipient, input.sender, fromChainId, toChainId, nonce, describeError]);
+  }, [client, fromAsset, fromDecimals, toAsset, amount, sender, recipient, input.sender, connectedEvmAddress, fromChainId, toChainId, nonce, describeError]);
 
   // Expiry re-quote: never while the user is reviewing or signing (the confirm modal has its own refresh).
   useEffect(() => {
     if (paused || issuedAt === null || validMs === null || state === "loading" || state === "refreshing") return;
-    const wait = Math.max(5_000, issuedAt + validMs - EXPIRY_LEAD_MS - Date.now());
+    const wait = requoteDelayMs({ issuedAt, validMs, latencyMs: latencyMs.current, now: Date.now() });
     const t = setTimeout(() => setNonce((n) => n + 1), wait);
     return () => clearTimeout(t);
   }, [paused, issuedAt, validMs, state]);
@@ -247,6 +265,6 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
     return () => clearTimeout(t);
   }, [paused, state, failures]);
 
-  const refresh = useCallback(() => setNonce((n) => n + 1), []);
-  return { state, offers, gasTopUp, withheld, substitutes, belowMinimum, unfunded, noneReason, twoHop, degraded, issuedAt, validMs, error, forNewInput, streaming, refresh };
+  const refresh = useCallback(() => { if (!inFlight.current) setNonce((n) => n + 1); }, []);
+  return { refreshing: state === "refreshing", state, offers, gasTopUp, withheld, substitutes, belowMinimum, unfunded, noneReason, twoHop, degraded, issuedAt, validMs, error, forNewInput, streaming, refresh };
 }

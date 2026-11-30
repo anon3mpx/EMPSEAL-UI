@@ -151,9 +151,17 @@ describe("EmpxCrossWidget", () => {
     expect(screen.getByText("FREE")).toBeInTheDocument();
   });
 
-  it("shows the quote row with refresh locked until expiry", () => {
+  it("shows the quote row with refresh locked while the quote is new", () => {
     renderWidget({ quote: { issuedAt: Date.now(), validMs: 30_000, onRefresh: vi.fn() } });
     expect(screen.getByText(/quote fresh · 30s/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /refresh/i })).toBeDisabled();
+  });
+
+  // The flow re-quotes before expiry, so a refresh that unlocked only at expiry would never unlock.
+  it("unlocks refresh halfway through the quote, before it expires", () => {
+    const onRefresh = vi.fn();
+    renderWidget({ quote: { issuedAt: Date.now() - 31_000, validMs: 60_000, onRefresh } });
+    fireEvent.click(screen.getByRole("button", { name: /refresh/i }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 });

@@ -88,4 +88,16 @@ describe("useQuoteLifecycle", () => {
     rerender({ issuedAt: T0 + 2_000, validMs: 60_000, onRefresh, manualUnlockMs: 0 });
     expect(result.current.refreshing).toBe(false);
   });
+
+  it("a re-quote already in flight shows as refreshing and blocks a manual refresh", () => {
+    const onRefresh = vi.fn();
+    const { result } = renderHook(() =>
+      useQuoteLifecycle({ issuedAt: T0, validMs: 60_000, onRefresh, refreshing: true }),
+    );
+    advance(61_000);
+    expect(result.current.refreshing).toBe(true);
+    expect(result.current.canRefresh).toBe(false);
+    act(() => result.current.refresh());
+    expect(onRefresh).not.toHaveBeenCalled();
+  });
 });
