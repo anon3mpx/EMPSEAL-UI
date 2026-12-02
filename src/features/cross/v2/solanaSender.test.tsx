@@ -46,11 +46,14 @@ it("with a Solana source and no Phantom, the user can paste a Solana address to 
   const { default: V2AddressFields } = await import("./V2AddressFields");
   const props = {
     fromChain: { id: NON_EVM_CHAIN_IDS.SOL, name: "Solana" }, toChain: { id: 8453, name: "Base" },
-    sourceAddress: "", setSourceAddress: () => {}, recipient: "", setRecipient: () => {}, solana: true,
+    wallets: { recipientManual: "", setManual: () => {}, useConnectedRecipient: () => {}, canConnect: () => false, connect: async () => "failed" as const },
   };
   const view = render(<V2AddressFields {...props} />);
   expect(screen.getByText(/Your Solana address/)).toBeTruthy();
-  view.rerender(<V2AddressFields {...props} solanaSender="4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" />);
+  const address = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi";
+  view.rerender(<V2AddressFields {...props} wallets={{ ...props.wallets, sourceAddress: address,
+    source: { chain: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp", kind: "solana", address, providerId: "phantom", brand: "Phantom", actions: ["solana-sign-only"] },
+  }} />);
   expect(screen.queryByText(/Your Solana address/)).toBeNull();
   expect(screen.getByText(/Solana sender: 4vJ9/)).toBeTruthy();
 });

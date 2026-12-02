@@ -1,6 +1,6 @@
 // When nothing delivers the requested token: the routes that deliver another token, one rail strip per token (USDT, USDC, ETH, ...),
-// in the same boxes as the main rail strip. Picking a card only selects it: the output field and confirm modal then show that token.
-import { RailCardStrip } from "../../../design-system/widgetKit";
+// in the same picker as the main rails. Picking a rail only selects it: the output field and confirm modal then show that token.
+import RailPicker from "../../../design-system/RailPicker";
 import { routeCardsOf } from "./routeCards";
 import type { CheckedSubstitute } from "./useV2Quote";
 import { planIdOf } from "./widgetView";
@@ -22,7 +22,7 @@ export default function SubstituteStrips({ substitutes, selectedPlanId, ticker, 
         const { cards, offerOf } = routeCardsOf(s.offers, [], selectedPlanId, ticker);
         return (
           <section key={s.asset} aria-label={label}>
-            <RailCardStrip
+            <RailPicker
               rails={cards}
               label={label}
               onSelect={(name) => {

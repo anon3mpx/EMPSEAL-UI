@@ -30,6 +30,43 @@ function wrapError(
   return err;
 }
 
+export interface TronTransfer {
+  txID: string;
+  raw_data_hex: string;
+  signature?: string[];
+  raw_data: {
+    expiration: number;
+    data?: string;
+    contract: { type: string; parameter?: { value?: { owner_address?: string; to_address?: string; amount?: number } } }[];
+  };
+}
+interface TronMemoWeb {
+  defaultAddress: { base58: string };
+  transactionBuilder: {
+    sendTrx(to: string, sun: number, from: string): Promise<TronTransfer>;
+    addUpdateData(transaction: TronTransfer, memo: string, format: "hex"): Promise<TronTransfer>;
+  };
+  utils: { transaction: { txCheck(transaction: TronTransfer): boolean } };
+  trx: {
+    getBlock(height: number): Promise<{ blockID: string }>;
+    sign(transaction: TronTransfer): Promise<TronTransfer>;
+    sendRawTransaction(transaction: TronTransfer): Promise<{ result: boolean; txid?: string; transaction?: { txID: string } }>;
+  };
+}
+function modernTron() {
+  if (typeof window === "undefined") return;
+  const provider = (window as unknown as { tron?: { isTronLink?: boolean; request?: (args: { method: string }) => Promise<unknown>; tronWeb?: TronMemoWeb | false } }).tron;
+  return provider?.isTronLink === true ? provider : undefined;
+}
+export function tronMemoProvider() {
+  // docs.tronlink.org/dapp/transfer: use the authorized window.tron.tronWeb only.
+  // Legacy injectors without the documented memo and transaction checks stay address-only.
+  const web = modernTron()?.tronWeb;
+  return web && web.defaultAddress?.base58 && typeof web.transactionBuilder?.sendTrx === "function" &&
+    typeof web.transactionBuilder.addUpdateData === "function" && typeof web.utils?.transaction?.txCheck === "function" &&
+    typeof web.trx?.getBlock === "function" && typeof web.trx.sign === "function" && typeof web.trx.sendRawTransaction === "function" ? web : undefined;
+}
+
 interface TronLinkResponse {
   code: number;
   message?: string;
@@ -64,9 +101,24 @@ const tronLinkAdapter: WalletAdapter = {
   brand: "TronLink",
   installUrl: "https://www.tronlink.org/dlDetails/",
   isInstalled() {
-    return getTronLink() !== null;
+    return typeof modernTron()?.request === "function" || getTronLink() !== null;
   },
   async connect(): Promise<ConnectResult> {
+    const modern = modernTron();
+    if (modern?.request) {
+      let accounts: unknown;
+      try { accounts = await modern.request({ method: "eth_requestAccounts" }); } catch (error) {
+        if (error && typeof error === "object" && "code" in error && error.code === 4001)
+          throw wrapError("USER_REJECTED", "Connection cancelled");
+        throw error;
+      }
+      // docs.tronlink.org/dapp/getting-started: the request resolves with the approved address, while
+      // window.tron.tronWeb can stay false until TronLink finishes authorising this origin.
+      const approved = Array.isArray(accounts) && typeof accounts[0] === "string" ? accounts[0] : undefined;
+      const address = approved || (modern.tronWeb && modern.tronWeb.defaultAddress?.base58);
+      if (!address) throw wrapError("UNKNOWN", "TronLink did not expose an authorized address.");
+      return { address, actions: tronMemoProvider() ? ["address", "memo-deposit"] : ["address"] };
+    }
     const provider = getTronLink();
     if (!provider) {
       throw wrapError(

@@ -11,11 +11,10 @@ import { getExplorerAddressUrl } from "../../../design-system/data/explorers";
 import { useAccountSnapshot } from "../../../design-system/hooks/useAccountSnapshot";
 import { useUnifiedPrice } from "../../../design-system/hooks/useUnifiedPrice";
 import { useV2Balances } from "../../../design-system/hooks/useV2Balances";
-import { useWalletConnection } from "../../../design-system/hooks/useWalletConnection";
 import { WidgetKitKeyframes } from "../../../design-system/widgetKit";
 import type { V2TokenConfig } from "../../../design-system/data/v2TokenView";
-import { assetIdOf, defaultToken, outputTokenOf, tickerForAsset, v2ChainById, v2Tokens } from "./assets";
-import { createCrossV2Client } from "./client";
+import { assetIdOf, assetInfo, defaultToken, outputTokenOf, tickerForAsset, v2ChainById, v2Tokens } from "./assets";
+import { createCrossV2Client, CrossV2ApiError } from "./client";
 import CrossV2ExecutionPanel from "./CrossV2ExecutionPanel";
 import TransferHistory from "./TransferHistory";
 import CrossV2JourneyPanel from "./CrossV2JourneyPanel";
@@ -27,31 +26,24 @@ import { useV2Corridors } from "./useV2Corridors";
 import { claimTx, useV2Intent } from "./useV2Intent";
 import { useV2Quote } from "./useV2Quote";
 import { useV2TwoHopFlow } from "./useV2TwoHopFlow";
-import V2OffersFooter from "./V2OffersFooter";
+import V2OffersFooter, { swapTailCopy } from "./V2OffersFooter";
 import { chooseRoute, routeCardsOf } from "./routeCards";
 import { legRowsOf, marketPricingDown, offerValueOf } from "./offerValue";
 import { useV2WalletPort } from "./useV2WalletPort";
-import { formatUnitsShort, planIdOf, railDisplayName, railNameOf, routeHopsOf, routeKeyOf, selectedOfferView } from "./widgetView";
-import { chainKindFor, isNonEvmChain } from "@/lib/wallet/chainKind";
-import { hasAdaptersFor, loadAdaptersFor } from "@/lib/wallet/adapters";
-import { addressValidFor, canonicalAddressFor, chainIdOfCaip2 } from "./nonEvm";
-import { useSolanaSender } from "./useSolanaSender";
+import { formatUnitsShort, planIdOf, railDisplayName, railNameOf, routeHopsOf, routeKeyOf, selectedOfferView, sourceSwapReviewRow } from "./widgetView";
+import { isNonEvmChain, NON_EVM_CHAIN_IDS } from "@/lib/wallet/chainKind";
+import { chainIdOfCaip2 } from "./nonEvm";
+import { useCrossWallets } from "./useCrossWallets";
+import { nextWalletAction, requiredWallets, sourceActionForSteps } from "./requiredWallets";
 import { allowSameChain } from "./solanaSwap";
 import { useSolanaBalance } from "./useSolanaBalance";
 
 /** SOL kept back by MAX on a native SOL source: the signature fee, priority fee and a wrapped-SOL account's rent (~0.002 SOL), with margin. */
 const SOL_FEE_RESERVE = 0.01;
-
 const client = createCrossV2Client();
 type Side = "from" | "to";
 export default function CrossV2Flow() {
   const isMobile = useIsMobile();
-  const { walletState, walletOptions, onSelectWallet, disconnect } = useWalletConnection();
-  const sender = walletState.status === "connected" ? walletState.address : undefined;
-  const port = useV2WalletPort(sender);
-  const accountSnapshot = useAccountSnapshot(sender ?? null);
-  const connectedBalance = useV2Balances();
-  const [showWalletModal, setShowWalletModal] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
   const corridors = useV2Corridors(client);
   const [fromChainId, setFromChainId] = useState(8453);
@@ -59,34 +51,24 @@ export default function CrossV2Flow() {
   const [fromToken, setFromToken] = useState<V2TokenConfig | undefined>(() => defaultToken(8453));
   const [toToken, setToToken] = useState<V2TokenConfig | undefined>(() => defaultToken(42161));
   const [fromAmount, setFromAmount] = useState("10");
-  const [recipient, setRecipient] = useState("");
-  const [sourceAddress, setSourceAddress] = useState("");
   const [chainPicker, setChainPicker] = useState<Side | null>(null);
   const [tokenPicker, setTokenPicker] = useState<Side | null>(null);
   const destinations = corridors.destinationsFor(fromChainId);
   const fromChain = corridors.sources.find((c) => c.id === fromChainId) ?? corridors.sources[0]!;
   const toChain = destinations.find((c) => c.id === toChainId) ?? destinations[0] ?? fromChain;
-  const solana = useSolanaSender(fromChain.id, sender);
-  // A non-EVM source (BTC, Tron, Cosmos...) connects that chain's own wallet and fills the refund address; the EVM modal is only for EVM sources.
-  const sourceKind = isNonEvmChain(fromChain.id) && !solana.isSolana ? chainKindFor(fromChain.id) : null;
-  const nativeWallet = sourceKind && hasAdaptersFor(sourceKind) ? sourceKind : null;
-  const connectNativeSource = async (kind: NonNullable<typeof nativeWallet>) => {
-    const adapters = await loadAdaptersFor(kind);
-    const installed = adapters.find((a) => a.isInstalled());
-    if (!installed) {
-      toast.error(adapters[0] ? `Install ${adapters[0].brand} (${adapters[0].installUrl}) or paste your ${fromChain.name} address.` : `Paste your ${fromChain.name} address.`);
-      return;
-    }
-    setSourceAddress((await installed.connect()).address);
+  const wallets = useCrossWallets(fromChain.id, toChain.id);
+  const sender = wallets.evm;
+  const port = useV2WalletPort(sender);
+  const walletDisplay = wallets.source;
+  const isEvmDisplay = walletDisplay?.kind === "evm";
+  const accountSnapshot = useAccountSnapshot(isEvmDisplay ? sender ?? null : null);
+  const connectedBalance = useV2Balances();
+  const isSolana = fromChain.id === NON_EVM_CHAIN_IDS.SOL;
+  const sourceIsNative = isNonEvmChain(fromChain.id);
+  const requestSourceWallet = () => {
+    if (wallets.canConnect("source")) void wallets.connect("source");
+    else document.getElementById("cross-v2-source-address")?.focus();
   };
-  const connectSource = () =>
-    solana.isSolana
-      ? void solana.connect().catch((e) => toast.error(errText(e)))
-      : nativeWallet
-        ? void connectNativeSource(nativeWallet).catch((e) => { if (e?.code !== "USER_REJECTED") toast.error(errText(e)); })
-        : sourceKind
-          ? document.getElementById("cross-v2-source-address")?.focus()
-          : setShowWalletModal(true);
   // When the live corridors drop the current pair, move to the first one they offer.
   useEffect(() => {
     if (fromChain.id !== fromChainId) {
@@ -100,31 +82,40 @@ export default function CrossV2Flow() {
   }, [fromChain.id, toChain.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const fromAsset = fromToken ? assetIdOf(fromToken) : "";
   const toAsset = toToken ? assetIdOf(toToken) : "";
-  // A Solana source quotes with Phantom's address, or a pasted one so offers show before Phantom is connected; signing still needs Phantom.
-  const solanaAddress = solana.isSolana ? solana.sender ?? (canonicalAddressFor(fromChain.id, sourceAddress) || undefined) : undefined;
-  const needsPhantom = solana.isSolana && !solana.sender;
-  const recipientOrSender = allowSameChain(fromChain.id, toChain.id) ? solanaAddress ?? "" : canonicalAddressFor(toChain.id, recipient) || (isNonEvmChain(toChain.id) ? "" : sender || "");
-  const recipientValid = addressValidFor(toChain.id, recipientOrSender);
-  const quoteSender = solana.isSolana ? solanaAddress : isNonEvmChain(fromChain.id) ? canonicalAddressFor(fromChain.id, sourceAddress) : sender;
-  const [showConfirm, setShowConfirm] = useState(false);
+  const quoteSender = wallets.sourceAddress;
+  const solanaAddress = isSolana ? quoteSender : undefined;
+  const recipientOrSender = wallets.recipient ?? "";
+  const destinationSigner = wallets.destination?.actions.includes("evm-sign") ? wallets.destination.address : undefined;
+  const accountKey = JSON.stringify([fromChain.id, toChain.id, quoteSender, walletDisplay?.address, walletDisplay?.providerId, walletDisplay?.actions, recipientOrSender, destinationSigner]);
+  const [reviewKey, setReviewKey] = useState<string | null>(null);
+  const showConfirm = reviewKey === accountKey;
+  useEffect(() => { setReviewKey(null); }, [accountKey]);
   const [executing, setExecuting] = useState(false);
   const quote = useV2Quote(
     client,
     {
-      fromAsset, fromDecimals: fromToken?.decimals ?? 18, toAsset, amount: fromAmount, sender, sourceAddress: solana.isSolana ? solanaAddress ?? "" : sourceAddress,
-      recipient: recipientOrSender, paused: showConfirm || executing,
+      fromAsset, fromDecimals: fromToken?.decimals ?? 18, toAsset, amount: fromAmount,
+      sender: sourceIsNative ? undefined : quoteSender, sourceAddress: sourceIsNative ? quoteSender : undefined,
+      recipient: recipientOrSender, connectedEvmAddress: destinationSigner, paused: showConfirm || executing,
     },
     errText,
   );
   const [pickedPlanId, setPickedPlanId] = useState<string | null>(null);
   // Nothing is blocked (owner decision 2026-11-24): a held-back route is shown with its value and the user may pick it; its label is accepted at commit.
   const { chosen, chosenAssessment, humanAcceptance } = chooseRoute(quote.offers, quote.withheld, quote.substitutes.flatMap((s) => s.offers), pickedPlanId);
-  // A two-order route is only ever used when the user picks it (keyed by its intermediate chain and asset, so a re-quote keeps the pick).
+  const offered = quote.twoHop, twoHopOffer = offered?.quote.tail !== "swap" || (destinationSigner?.toLowerCase() === recipientOrSender.toLowerCase() && !quote.forNewInput && offered.check.ok) ? offered : null;
   const [pickedTwoHop, setPickedTwoHop] = useState<string | null>(null);
-  const twoHopKey = quote.twoHop ? `${quote.twoHop.viaChain}|${quote.twoHop.viaAsset}` : null;
-  const twoHop = !chosen && quote.twoHop?.check.ok && twoHopKey === pickedTwoHop ? quote.twoHop : null;
+  const twoHopKey = twoHopOffer ? `${twoHopOffer.viaChain}|${twoHopOffer.viaAsset}|${twoHopOffer.quote.tail ?? ""}` : null;
+  const twoHop = !chosen && twoHopOffer?.check.ok && twoHopKey === pickedTwoHop ? twoHopOffer : null;
+  const checkedPlan = chosen?.check.plan ?? twoHop?.check.hop1?.plan;
+  const walletAction = nextWalletAction(requiredWallets(fromChain.id, toChain.id, {
+    phase: checkedPlan ? "review" : "quote", sourceAction: checkedPlan ? sourceActionForSteps(checkedPlan.steps) : undefined,
+    destinationSwap: twoHop?.quote.tail === "swap",
+  }), wallets);
+  const walletsReady = walletAction.kind === "ready";
+  useEffect(() => { if (!walletsReady) setReviewKey(null); }, [walletsReady]);
   const viaName = twoHop ? (corridors.sources.find((c) => `eip155:${c.id}` === twoHop.viaChain)?.name ?? twoHop.viaChain) : "";
-  const journeyFlow = useV2TwoHopFlow(client, sender, port, errText);
+  const journeyFlow = useV2TwoHopFlow(client, quoteSender, port, errText, wallets.solanaWallet), storedJourney = journeyFlow.stored;
   const chosenToAsset = chosen?.offer.execution.plan.journey.toAsset ?? toAsset;
   const delivers = chosen?.offer.execution.plan.delivers;
   // the output field shows what the chosen route really delivers (a substitute delivers another token than the one picked)
@@ -139,11 +130,12 @@ export default function CrossV2Flow() {
   const fromPrice = useUnifiedPrice(fromChainId, fromToken?.ticker, fromToken?.address);
   const toPrice = useUnifiedPrice(toChainId, toToken?.ticker, toToken?.address);
   const priceOf = useCallback((asset: string) => (asset === fromAsset ? fromPrice : asset === toAsset ? toPrice : null), [fromAsset, toAsset, fromPrice, toPrice]);
-  const ticker = useCallback((asset: string) => tickerForAsset(asset) ?? asset.split("/").pop()?.slice(0, 10) ?? asset, []);
+  const ticker = useCallback((asset: string) => (asset === toAsset ? toToken?.ticker : undefined) ?? tickerForAsset(asset) ?? asset.split("/").pop()?.slice(0, 10) ?? asset, [toAsset, toToken?.ticker]);
   const routes = routeCardsOf(quote.offers, quote.withheld, chosen ? planIdOf(chosen.offer) : null, ticker);
   // the server's own USD value of what the chosen route delivers; the page's price only for the token the user picked
   const outUsd = chosen ? offerValueOf(chosen.offer, ticker)?.outUsd : undefined;
   const steps = chosen ? legRowsOf(chosen.offer, ticker, (c) => v2ChainById(chainIdOfCaip2(c) ?? NaN)?.name ?? c) : [];
+  const swapReview = showConfirm ? sourceSwapReviewRow(chosen?.check.plan, (asset) => asset === fromAsset && fromToken ? fromToken.ticker : ticker(asset)) : undefined;
   const view = useMemo(
     () =>
       chosen
@@ -159,23 +151,24 @@ export default function CrossV2Flow() {
     token: fromToken && !fromToken.isNative && fromToken.address ? (fromToken.address as Address) : undefined,
     query: { enabled: Boolean(sender && fromToken && !isNonEvmChain(fromChainId)) },
   });
-  const solBalance = useSolanaBalance(client, solanaAddress, solana.isSolana ? fromAsset : undefined, fromToken?.decimals);
-  const sourceBalance = solana.isSolana ? solBalance && { value: solBalance.amount, decimals: solBalance.decimals } : fromBalance;
+  const solBalance = useSolanaBalance(client, solanaAddress, isSolana ? fromAsset : undefined, fromToken?.decimals);
+  const sourceBalance = isSolana ? solBalance && { value: solBalance.amount, decimals: solBalance.decimals } : fromBalance;
   const fromBalanceNum = sourceBalance ? Number(formatUnits(sourceBalance.value, sourceBalance.decimals)) : 0;
   // MAX on native SOL leaves room for the network fee and a temporary wrapped-SOL account's rent.
-  const spendableNum = solana.isSolana && fromToken?.isNative ? Math.max(0, fromBalanceNum - SOL_FEE_RESERVE) : fromBalanceNum;
+  const spendableNum = isSolana && fromToken?.isNative ? Math.max(0, fromBalanceNum - SOL_FEE_RESERVE) : fromBalanceNum;
   const amountNum = Number(fromAmount.replace(/,/g, ""));
   const [stepNote, setStepNote] = useState<string | null>(null);
   const [deposit, setDeposit] = useState<{ instruction: NonNullable<ExecuteResult["deposit"]>; rail: string; sourceAddress: string; client: typeof client }>();
   const [execError, setExecError] = useState<string | null>(null);
   const [execErrorRef, setExecErrorRef] = useState<string | undefined>(undefined);
-  const intent = useV2Intent(client, sender, port, errText);
+  const intent = useV2Intent(client, quoteSender, port, errText);
   const { intentId, status } = intent;
   const [inFlight, setInFlight] = useState(false);
   const commitKeys = useRef(new Map<string, string>());
   async function execute() {
-    setShowConfirm(false);
-    if (twoHop && port && sender) {
+    if (!showConfirm || !walletsReady) return;
+    setReviewKey(null);
+    if (twoHop) {
       setExecuting(true);
       const err = await journeyFlow.start(twoHop, { fromAsset, amount: twoHop.journey.input.amount, toAsset, recipient: recipientOrSender }, setStepNote);
       setExecuting(false);
@@ -203,11 +196,11 @@ export default function CrossV2Flow() {
     const selectionKey = `${plan.hash}:${gasCheck?.ok ? gasCheck.plan.hash : "plain"}`;
     const commitKey = commitKeys.current.get(selectionKey) ?? `commit-${crypto.randomUUID()}`;
     commitKeys.current.set(selectionKey, commitKey);
-    const record: StoredIntent = { intentId: "", createdAt: Date.now(), fromChain: fromAsset.split("/")[0], toChain: chosenToAsset.split("/")[0]!, toAsset: chosenToAsset, rail: plan.compiled.rail, sourceTxs: [] };
+    const record: StoredIntent = { intentId: "", sender: quoteSender, recipient: recipientOrSender, outputDecimals: plan.amounts.quoted.decimals, createdAt: Date.now(), fromChain: fromAsset.split("/")[0], toChain: chosenToAsset.split("/")[0]!, toAsset: chosenToAsset, rail: plan.compiled.rail, sourceTxs: [] };
     try {
       const r = await executeCheckedPlan(client, { plan, journey: chosen.offer.journey }, recheck.sourceChainId, port, {
         commitKey,
-        sender: quoteSender, solanaWallet: solana.wallet,
+        sender: quoteSender, solanaWallet: wallets.solanaWallet,
         humanAcceptance,
         ...(gasCheck?.ok && gasOffer ? { gasTopUp: { offer: gasOffer.offer, sourceChainId: gasCheck.sourceChainId } } : {}),
         onComposition: (id) => { record.compositionId = id; },
@@ -226,10 +219,13 @@ export default function CrossV2Flow() {
       if (r.tracking === "unavailable" || r.tracking === "failed")
         toast.info("Sent. Live tracking for this provider is not linked yet, so the status may stay pending: check the provider's explorer.");
     } catch (e) {
+      // the server refused the attempt (4xx) before any transaction left the wallet: nothing moved, so it is not kept in the history
+      if (record.intentId && record.sourceTxs.length === 0 && e instanceof CrossV2ApiError && e.status >= 400 && e.status < 500)
+        intent.forget(record.intentId, record.sender);
       const v = describeV2Error(e);
       setExecError(v.text);
       setExecErrorRef(v.requestId);
-      if (v.requote) { setShowConfirm(false); quote.refresh(); }
+      if (v.requote) quote.refresh();
     } finally {
       setStepNote(null);
       setExecuting(false);
@@ -267,13 +263,13 @@ export default function CrossV2Flow() {
     setTokenPicker(null);
   };
   const flip = () => {
+    if (!corridors.destinationsFor(toChain.id).some((c) => c.id === fromChain.id)) return;
     setFromChainId(toChainId);
     setToChainId(fromChainId);
     setFromToken(toToken);
     setToToken(fromToken);
     setPickedPlanId(null);
   };
-
   const chainList = (side: Side): PickerChain[] =>
     (side === "from" ? corridors.sources : destinations).map((c) => ({ id: c.id, name: c.name, ticker: c.ticker, color: c.color, kind: c.kind, tier: c.tier }));
   const pickerTokens = (side: Side): PickerToken[] => {
@@ -284,7 +280,6 @@ export default function CrossV2Flow() {
       logo: <TokenLogo ticker={t.ticker} chainId={chainId} address={t.address} logoUrl={t.logoUrl} isNative={t.isNative} size={28} />,
     }));
   };
-
   const sameChain = fromChainId === toChainId && !allowSameChain(fromChainId, toChainId);
   // A provider's own fee in the source chain's gas token, sent on top of the transfer (shown before signing).
   const extraNative = chosen?.check.extraNative;
@@ -301,7 +296,7 @@ export default function CrossV2Flow() {
           : chosen.offer.journey.outputGuarantee === "estimate_only"
             ? "This route only estimates the output: there is no guaranteed minimum."
             : undefined;
-  const notice = sameChain
+  const notice = wallets.error ? { tone: "error" as const, text: wallets.error } : sameChain
     ? { tone: "error" as const, text: "Pick two different chains for a cross-chain transfer." }
     : quote.error
       ? { tone: "error" as const, text: quote.error }
@@ -324,45 +319,26 @@ export default function CrossV2Flow() {
           : unfundedOut
             ? `${sourceBalance ? `This wallet holds ${fromBalanceNum.toLocaleString(undefined, { maximumFractionDigits: 6 })} ${fromToken?.ticker ?? ""}, less` : "This wallet holds less"} than this swap needs. It would give about ${unfundedOut} ${toToken?.ticker ?? ""} (${railDisplayName(quote.unfunded!.rail)}): add funds to the wallet, then refresh to swap.`
             : "No route is available for this transfer right now."
-      : quote.state === "idle"
-        ? solana.isSolana ? "Connect Phantom or paste your Solana address, and choose a recipient, to fetch offers." : isNonEvmChain(fromChainId) ? "Enter the source and recipient addresses to fetch offers." : "Connect a wallet to fetch live cross-chain offers."
-        : quote.error ?? undefined;
+      : quote.error ?? undefined;
   const quoting = Boolean(quoteSender) && (quote.state === "loading" || (quote.state === "refreshing" && quote.forNewInput));
   const routeJourney = chosen?.offer.journey ?? twoHop?.journey;
   const routeHops = useMemo(
     () => (routeJourney ? routeHopsOf(routeJourney, ticker, (c) => v2ChainById(chainIdOfCaip2(c) ?? NaN)) : []),
     [routeJourney, ticker],
   );
-  const walletDisplay = walletState.status === "connected" ? walletState : null;
   const deliveredLine = status?.deliveredAmount && status.deliveredAsset
-    ? `${formatUnitsShort({ amount: status.deliveredAmount, decimals: (toToken && status.deliveredAsset === toAsset ? toToken.decimals : chosen?.offer.journey.expectedOutput.decimals) ?? 18 })} ${ticker(status.deliveredAsset)}`
+    ? `${formatUnitsShort({ amount: status.deliveredAmount, decimals: assetInfo(status.deliveredAsset)?.decimals ?? (intent.stored?.toAsset === status.deliveredAsset ? intent.stored.outputDecimals : undefined) ?? 18 })} ${ticker(status.deliveredAsset)}`
     : null;
-
   return (
     <div style={{ minHeight: "100vh", background: "#05050c", color: "#fff", fontFamily: "Inter, sans-serif" }}>
-      <DappNavbar
-        activeHref="/cross-v2"
-        controls={
-          <>
-            {/* The source chain, which this button picks; the wallet's own network can differ until signing switches it. */}
-            <NetworkSelector
-              name={fromChain.name}
-              color={fromChain.color}
-              logo={<ChainLogo chainId={fromChainId} symbol={fromChain.name.slice(0, 3).toUpperCase()} bg={fromChain.color} size={14} />}
-              onClick={() => setChainPicker("from")}
-            />
-            <WalletButton
-              connected={Boolean(sender)}
-              address={sender}
-              balanceUSD={accountSnapshot.balanceUSD}
-              onConnect={() => setShowWalletModal(true)}
-              onClick={() => setShowAccountModal(true)}
-            />
-          </>
-        }
-      />
+      <DappNavbar activeHref="/cross-v2" controls={<>
+        <NetworkSelector name={fromChain.name} color={fromChain.color}
+          logo={<ChainLogo chainId={fromChainId} symbol={fromChain.name.slice(0, 3).toUpperCase()} bg={fromChain.color} size={14} />}
+          onClick={() => setChainPicker("from")} />
+        <WalletButton connected={Boolean(walletDisplay)} address={walletDisplay?.address} balanceUSD={accountSnapshot.balanceUSD}
+          onConnect={requestSourceWallet} onClick={() => setShowAccountModal(true)} />
+      </>} />
       <WidgetKitKeyframes />
-
       <main style={{ maxWidth: 480 + (isMobile ? 32 : 40), margin: "0 auto", padding: isMobile ? "24px 16px 40px" : "38px 20px 48px", display: "flex", flexDirection: "column", alignItems: "center" }}>
         <EmpxCrossWidget
           fromChain={{ id: fromChain.id, name: fromChain.name, color: fromChain.color, logo: <ChainLogo chainId={fromChainId} symbol={fromChain.name.slice(0, 3).toUpperCase()} bg={fromChain.color} size={17} /> }}
@@ -380,10 +356,7 @@ export default function CrossV2Flow() {
           toUsdValue={outUsd ?? (view && toPrice != null && outToken === toToken ? Number(view.toAmount.replace(/,/g, "")) * toPrice : null)}
           onSelectToToken={() => setTokenPicker("to")}
           onSelectToChain={() => setChainPicker("to")}
-          destinationSlot={
-            <V2AddressFields fromChain={fromChain} toChain={toChain} sourceAddress={sourceAddress} setSourceAddress={setSourceAddress}
-              recipient={recipient} setRecipient={setRecipient} solana={solana.isSolana} solanaSender={solana.sender} evmSender={sender} />
-          }
+          destinationSlot={<V2AddressFields fromChain={fromChain} toChain={toChain} wallets={wallets} />}
           railName={view?.railName}
           routeHops={routeHops}
           steps={steps}
@@ -405,7 +378,7 @@ export default function CrossV2Flow() {
               <V2OffersFooter
                 gasTopUp={gasOffer ? { offer: gasOffer.offer, reason: quote.gasTopUp!.reason, enabled: gasEnabled, chain: toChain.name, onToggle: () => setGasEnabled(v => !v) } : undefined}
                 substitutes={quote.substitutes}
-                twoHop={quote.twoHop}
+                twoHop={twoHopOffer}
                 selectedPlanId={chosen ? planIdOf(chosen.offer) : null}
                 ticker={ticker}
                 onPick={(id) => { const o = [...quote.offers, ...quote.withheld, ...quote.substitutes.flatMap((s) => s.offers)].find((x) => planIdOf(x.offer) === id); setPickedPlanId(o ? routeKeyOf(o.offer) : id); }}
@@ -418,25 +391,26 @@ export default function CrossV2Flow() {
           }
           railsState={sameChain ? "idle" : quote.state === "empty" && routes.cards.length ? "ready" : quote.state} railsPending={quote.streaming}
           railsMessage={sameChain ? "Pick two different chains." : railsMessage}
-          walletConnected={Boolean(quoteSender)}
-          onConnect={connectSource} connectLabel={solana.isSolana ? "Connect Phantom" : nativeWallet ? `Connect ${fromChain.name} wallet` : sourceKind ? `Enter ${fromChain.name} address` : undefined}
-          onSwap={() => { if (needsPhantom) return connectSource(); if (chosen) setPickedPlanId(routeKeyOf(chosen.offer)); setShowConfirm(true); }}
+          walletConnected={walletsReady || executing}
+          connectLabel={walletAction.label}
+          onConnect={() => {
+            if (walletAction.kind === "connect-source") void wallets.connect("source");
+            else if (walletAction.kind === "connect-destination") void wallets.connect("destination");
+            else document.getElementById(walletAction.kind === "enter-source" ? "cross-v2-source-address" : "cross-v2-recipient")?.focus();
+          }}
+          onSwap={() => { if (!walletsReady) return; if (chosen) setPickedPlanId(routeKeyOf(chosen.offer)); setReviewKey(accountKey); }}
           onFlip={flip}
-          swapDisabled={!(chosen?.check.ok || twoHop) || (!port && !isNonEvmChain(fromChainId)) || executing || sameChain || !recipientValid || quoting}
+          swapDisabled={!(chosen?.check.ok || twoHop) || (!port && !sourceIsNative) || executing || sameChain || quoting}
           swapLoading={quoting || executing}
-          swapLabel={!quoteSender ? "Connect wallet" : needsPhantom && !quoting && (chosen || twoHop) ? "Connect Phantom to sign" : quoting ? "Fetching route..." : chosen || twoHop ? "Review route" : quote.twoHop?.check.ok ? "Pick the two-step route" : unfundedOut ? `Not enough ${fromToken?.ticker ?? "funds"}` : "No route"}
-          quote={quoteSender && quote.issuedAt ? { issuedAt: quote.issuedAt, validMs: quote.validMs, onRefresh: () => { quote.refresh(); toast.info("Quote refreshed"); } } : undefined}
+          swapLabel={quoting ? "Fetching route..." : chosen || twoHop ? walletAction.label : twoHopOffer?.check.ok ? "Pick the two-step route" : unfundedOut ? `Not enough ${fromToken?.ticker ?? "funds"}` : "No route"}
+          quote={quoteSender && (quote.issuedAt || quote.streaming) ? { issuedAt: quote.issuedAt, validMs: quote.validMs, onRefresh: quote.refresh, refreshing: quote.refreshing, streaming: quote.streaming } : undefined}
           notice={notice}
         />
-
-        {journeyFlow.journeyId && journeyFlow.stored && (
-          <CrossV2JourneyPanel
-            journeyId={journeyFlow.journeyId}
+        {journeyFlow.journeyId && storedJourney && (
+          <CrossV2JourneyPanel journeyId={journeyFlow.journeyId}
             j={{ ...journeyFlow.j, stepNote: journeyFlow.j.stepNote ?? (executing ? stepNote : null) }}
-            fromChain={journeyFlow.stored.fromChain}
-            viaChain={journeyFlow.stored.viaChain}
-            toChain={journeyFlow.stored.toChain}
-            ticker={ticker}
+            fromChain={storedJourney.fromChain} viaChain={storedJourney.viaChain} toChain={storedJourney.toChain} tail={storedJourney.tail} ticker={ticker}
+            deposit={storedJourney.deposit && { ...storedJourney.deposit, client, sourceAddress: storedJourney.sender, account: wallets.source }}
             onDone={() => { journeyFlow.clear(); setPickedTwoHop(null); quote.refresh(); }}
           />
         )}
@@ -444,7 +418,7 @@ export default function CrossV2Flow() {
         {(inFlight || intentId) && (
           <CrossV2ExecutionPanel
             stepNote={stepNote}
-            deposit={deposit}
+            deposit={deposit && { ...deposit, account: wallets.source }}
             intentId={intentId}
             status={status}
             composition={intent.composition}
@@ -459,21 +433,18 @@ export default function CrossV2Flow() {
             onDone={() => { setInFlight(false); intent.clear(); setExecError(null); setExecErrorRef(undefined); quote.refresh(); }} onHide={executing ? undefined : () => { setInFlight(false); intent.clear(); }}
           />
         )}
-        <TransferHistory entries={intent.history} activeId={intentId} onOpen={(e) => { setExecError(null); intent.track(e); }} ticker={ticker} />
+        <TransferHistory entries={intent.history} activeId={intentId} onOpen={(e) => { setExecError(null); intent.track(e); }} onRemove={(e) => intent.forget(e.intentId)} ticker={ticker} />
       </main>
-
-      <WalletModal open={showWalletModal} onClose={() => setShowWalletModal(false)} wallets={walletOptions} onSelect={(w) => { onSelectWallet(w); setShowWalletModal(false); }} />
-
+      {wallets.picker && <WalletModal open onClose={wallets.picker.close} wallets={wallets.picker.wallets} onSelect={wallets.picker.select} />}
       {chainPicker && (
         <ChainPicker open onClose={() => setChainPicker(null)} chains={chainList(chainPicker)}selectedId={chainPicker === "from" ? fromChainId : toChainId} mode="cross" onSelect={(c) => selectChain(chainPicker, c)} />
       )}
       {tokenPicker && (
         <TokenPicker open onClose={() => setTokenPicker(null)} tokens={pickerTokens(tokenPicker)} showBalances={false} showBadges={false} onSelect={(t) => selectToken(tokenPicker, t)} />
       )}
-
       <ConfirmTradeModal
-        open={showConfirm}
-        onClose={() => setShowConfirm(false)}
+        open={showConfirm && walletsReady}
+        onClose={() => setReviewKey(null)}
         onConfirm={execute}
         confirming={executing}
         eyebrow="REVIEW · CROSS-CHAIN · V2"
@@ -486,6 +457,7 @@ export default function CrossV2Flow() {
         toChainName={toChain.name}
         feeRows={view ? [
           { label: "Via rail", value: view.railName },
+          ...(swapReview ? [swapReview] : []),
           ...steps.map((r, i) => ({ label: `Step ${i + 1} · ${r.step}`, value: `${r.detail} · ${r.out}${r.valueText ? ` · ${r.valueText}` : ""}` })),
           { label: "Guarantee", value: view.railBadge },
           ...view.feeRows.map((f, i) => ({ ...f, accent: i === 0 })),
@@ -500,31 +472,24 @@ export default function CrossV2Flow() {
         onRefreshQuote={quote.refresh}
         warning={
           twoHop
-            ? `Two separate orders: you sign the first now; when it lands, the funds wait in your own wallet on ${viaName} until you sign the second.`
+            ? swapTailCopy(twoHop, ticker) ?? `Two separate orders: you sign the first now; when it lands, the funds wait in your own wallet on ${viaName} until you sign the second.`
             : routeWarning
         }
       />
-
       {walletDisplay && (
         <AccountModal
-          open={showAccountModal}
-          onClose={() => setShowAccountModal(false)}
-          address={walletDisplay.address}
-          providerName={walletDisplay.providerName}
-          chainName={walletDisplay.chain.name}
-          chainColor={walletDisplay.chain.color}
-          balanceUSD={accountSnapshot.balanceUSD}
-          portfolioStatus={accountSnapshot.status}
-          activityAvailable={false}
-          tokens={accountSnapshot.tokens}
-          networks={accountSnapshot.networks}
-          nativeBalance={connectedBalance.nativeBalance}
-          nativeTicker={connectedBalance.nativeTicker}
+          open={showAccountModal} onClose={() => setShowAccountModal(false)}
+          address={walletDisplay.address} providerName={walletDisplay.brand}
+          chainName={fromChain.name} chainColor={fromChain.color}
+          balanceUSD={accountSnapshot.balanceUSD} portfolioStatus={accountSnapshot.status} activityAvailable={false}
+          tokens={accountSnapshot.tokens} networks={accountSnapshot.networks}
+          nativeBalance={isEvmDisplay ? connectedBalance.nativeBalance : undefined}
+          nativeTicker={isEvmDisplay ? connectedBalance.nativeTicker : undefined}
           explorerUrl={getExplorerAddressUrl(fromChainId, walletDisplay.address) ?? undefined}
           onCopy={() => toast.success("Address copied")}
           onSwitchNetwork={() => { setShowAccountModal(false); setChainPicker("from"); }}
-          onSwitchWallet={() => { setShowAccountModal(false); setShowWalletModal(true); }}
-          onDisconnect={() => { setShowAccountModal(false); disconnect(); toast.info("Wallet disconnected"); }}
+          onSwitchWallet={() => { setShowAccountModal(false); requestSourceWallet(); }}
+          onDisconnect={() => { setShowAccountModal(false); wallets.disconnect("source"); }}
         />
       )}
 

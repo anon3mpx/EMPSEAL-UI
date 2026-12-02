@@ -162,6 +162,7 @@ export function checkPlan(plan: WirePlan | null | undefined, ctx: PlanCheckConte
   const nativeIn = /\/slip44:/.test(ctx.fromAsset);
   // a provider plan may swap the input into the rail's token first; its later approval then covers that token, up to the swap's minimum
   const swap = srcId !== null && !hasOrder ? sourceSwapOf(plan, { srcId, srcChain, input, fromAsset: ctx.fromAsset, sender: ctx.sender }, bad) : null;
+  if (plan.compiled.rail === "empseal" && !swap) bad("the destination order must be a swap on EMPX's aggregator");
   let nativeOut = 0n;
   // A provider plan's token transfers (its EMPX fee legs, per token) and what leaves the wallet in the input token.
   const feePaid = new Map<string, bigint>();

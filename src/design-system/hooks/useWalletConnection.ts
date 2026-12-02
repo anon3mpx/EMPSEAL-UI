@@ -83,6 +83,7 @@ export type V2WalletState =
       status: "connected";
       address: string;
       providerName: string;
+      providerId?: string;
       chain: V2Chain;
     };
 
@@ -95,6 +96,8 @@ const NON_EVM_LABEL: Record<NonEvmKind, string> = {
   bitcoin: "Bitcoin",
   tron: "Tron",
   cosmos: "Cosmos",
+  xrp: "XRP Ledger",
+  ada: "Cardano",
 };
 
 // EIP-6963 announces some non-EVM-first extensions (TronLink, Unisat) as
@@ -126,11 +129,11 @@ export interface NonEvmWalletConnection {
 }
 
 export function useWalletConnection({ includeNonEvm = true }: { includeNonEvm?: boolean } = {}) {
-  const { address, isConnected } = useAccount();
-  const { connect, connectors, isPending } = useConnect();
+  const { address, isConnected, connector: activeConnector } = useAccount();
+  const { connect, connectAsync, connectors, isPending } = useConnect();
   const { disconnect } = useDisconnect();
   const chainId = useChainId();
-  const { switchChain } = useSwitchChain();
+  const { switchChain, chains } = useSwitchChain();
 
   const evmConnectors = useMemo(() => {
     const seen = new Set<string>();
@@ -231,6 +234,14 @@ export function useWalletConnection({ includeNonEvm = true }: { includeNonEvm?: 
     [connect, evmConnectors, nonEvmAdapters],
   );
 
+  async function connectEvm(id: string, chainId: number) {
+    const connector = evmConnectors.find((c) => connectorOptionId(c) === id);
+    if (!connector || !chains.some((c) => c.id === chainId)) throw new Error("This wallet cannot connect on the selected chain.");
+    if (activeConnector?.uid === connector.uid && isConnected) return;
+    const result = await connectAsync({ connector, chainId });
+    if (!result.accounts[0]) throw new Error("The wallet returned no account.");
+  }
+
   const currentChain: V2Chain = {
     id: chainId || 369,
     name: CHAIN_NAMES[chainId] ?? `Chain ${chainId}`,
@@ -243,7 +254,8 @@ export function useWalletConnection({ includeNonEvm = true }: { includeNonEvm?: 
       ? {
           status: "connected",
           address,
-          providerName: "EVM Wallet",
+          providerName: activeConnector ? connectorDisplayName(activeConnector) : "EVM Wallet",
+          ...(activeConnector ? { providerId: connectorOptionId(activeConnector) } : {}),
           chain: currentChain,
         }
       : { status: "disconnected" };
@@ -252,6 +264,8 @@ export function useWalletConnection({ includeNonEvm = true }: { includeNonEvm?: 
     walletState,
     walletOptions,
     onSelectWallet,
+    connectEvm,
+    supportedChainIds: chains.map((c) => c.id),
     nonEvmWallet,
     disconnect,
     switchChain,

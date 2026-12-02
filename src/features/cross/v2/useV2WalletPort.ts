@@ -1,7 +1,7 @@
 // Adapts wagmi to the executor's WalletPort. The wallet signs and sends; this app holds no key.
 import { useMemo } from "react";
 import { useConfig } from "wagmi";
-import { getTransactionReceipt, getWalletClient, readContract, switchChain } from "wagmi/actions";
+import { getAccount, getTransactionReceipt, getWalletClient, readContract, switchChain } from "wagmi/actions";
 import { erc20Abi } from "viem";
 import type { WalletPort } from "./execute";
 import { reviveTypedMessage } from "./typedData";
@@ -10,7 +10,14 @@ export function useV2WalletPort(address: string | undefined): WalletPort | null 
   const config = useConfig();
   return useMemo(() => {
     if (!address) return null;
-    const client = (chainId: number) => getWalletClient(config, { chainId });
+    const client = async (chainId: number) => {
+      const current = () => getAccount(config).address?.toLowerCase() === address.toLowerCase();
+      if (!current()) throw new Error("Connected EVM wallet no longer matches the committed sender.");
+      const wc = await getWalletClient(config, { chainId });
+      if (!current() || wc.account.address.toLowerCase() !== address.toLowerCase())
+        throw new Error("Connected EVM wallet no longer matches the committed sender.");
+      return wc;
+    };
     return {
       address,
       ensureChain: async (chainId: number) => {

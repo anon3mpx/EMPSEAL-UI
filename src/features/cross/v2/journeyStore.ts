@@ -3,6 +3,7 @@
 // the server's status is the truth, and a missing or cleared store loses nothing on-chain.
 const MAX_PER_WALLET = 10;
 const MAX_HISTORY = 30;
+const walletKey = (wallet: string) => /^0x[0-9a-f]{40}$/i.test(wallet) ? wallet.toLowerCase() : wallet;
 
 function walletList<T extends { id: string }>(key: string, max = MAX_PER_WALLET) {
   const readAll = (): Record<string, T[]> => {
@@ -22,26 +23,26 @@ function walletList<T extends { id: string }>(key: string, max = MAX_PER_WALLET)
   };
   return {
     list(wallet: string): T[] {
-      const l = readAll()[wallet.toLowerCase()];
+      const l = readAll()[walletKey(wallet)];
       return Array.isArray(l) ? l.filter((x) => typeof x?.id === "string") : [];
     },
     remember(wallet: string, item: T) {
       const all = readAll();
-      const w = wallet.toLowerCase();
+      const w = walletKey(wallet);
       all[w] = [item, ...(all[w] ?? []).filter((x) => x.id !== item.id)].slice(0, max);
       writeAll(all);
     },
     /** Changes a kept item in place (its position is unchanged); an unknown id is ignored. */
     update(wallet: string, id: string, patch: Partial<T>) {
       const all = readAll();
-      const w = wallet.toLowerCase();
+      const w = walletKey(wallet);
       if (!(all[w] ?? []).some((x) => x.id === id)) return;
       all[w] = all[w]!.map((x) => (x.id === id ? { ...x, ...patch } : x));
       writeAll(all);
     },
     forget(wallet: string, id: string) {
       const all = readAll();
-      const w = wallet.toLowerCase();
+      const w = walletKey(wallet);
       all[w] = (all[w] ?? []).filter((x) => x.id !== id);
       writeAll(all);
     },
@@ -57,6 +58,11 @@ export interface StoredJourney {
   toChain: string;
   toAsset: string;
   recipient: string;
+  /** Swap tails resume from the destination wallet even if the source address was pasted. */
+  tail?: "swap";
+  viaAsset?: string;
+  sender?: string;
+  deposit?: { intentId: string; instruction: import("./planCheck").DepositInstruction; rail: string };
 }
 const journeys = walletList<StoredJourney & { id: string }>("empx.v2.journeys");
 export const openJourneys = (wallet: string): StoredJourney[] => journeys.list(wallet);
@@ -67,6 +73,9 @@ export const forgetJourney = (wallet: string, journeyId: string) => journeys.for
 export interface StoredIntent {
   intentId: string;
   compositionId?: string;
+  sender?: string;
+  recipient?: string;
+  outputDecimals?: number;
   createdAt: number;
   fromChain: string;
   toChain: string;

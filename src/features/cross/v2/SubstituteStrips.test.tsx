@@ -14,7 +14,7 @@ const offer = (id: string, rail: string, asset: string, decimals = 6): CheckedOf
 };
 
 describe("SubstituteStrips", () => {
-  it("one rail strip per delivered token, labelled with that token; picking a card picks its plan", () => {
+  it("one rail picker per delivered token, labelled with that token; picking a rail picks its plan", () => {
     const onPick = vi.fn();
     render(
       <SubstituteStrips
@@ -29,6 +29,7 @@ describe("SubstituteStrips", () => {
       />,
     );
     const usdt = screen.getByRole("region", { name: "Delivers USDT" });
+    fireEvent.click(within(usdt).getByRole("button", { name: /choose a route/i }));
     expect(within(usdt).getByText("LayerZero")).toBeTruthy();
     expect(within(usdt).getByText("deBridge")).toBeTruthy();
     expect(screen.getByRole("region", { name: "Delivers ETH" })).toBeTruthy();

@@ -80,10 +80,11 @@ describe("executeBitcoinThorchainIntent", () => {
     let signOptions: any;
 
     const provider: PhantomBtcProvider = {
+      requestAccounts: async () => [{ address: sourceAddress, purpose: "payment" }],
       signPSBT: vi.fn().mockImplementation(async (psbtBytes, options) => {
         unsignedPsbtBytes = psbtBytes;
         signOptions = options;
-        return Uint8Array.from([1, 2, 3]);
+        return psbtBytes;
       }),
     };
     const loadUtxos = vi.fn().mockResolvedValue([
@@ -130,7 +131,7 @@ describe("executeBitcoinThorchainIntent", () => {
     expect(signOptions).toEqual({
       inputsToSign: [{ address: sourceAddress, signingIndexes: [0] }],
     });
-    expect(finalizeSignedPsbt).toHaveBeenCalledWith(Uint8Array.from([1, 2, 3]));
+    expect(finalizeSignedPsbt).toHaveBeenCalledWith(unsignedPsbtBytes);
     expect(broadcastRawTransaction).toHaveBeenCalledWith("0200000000");
   });
 

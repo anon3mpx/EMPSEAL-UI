@@ -1,4 +1,5 @@
 // REST client for the EMPX V2 API, through the same-origin proxy (never the V1 origin, never a key in the browser). Money-moving calls carry an Idempotency-Key.
+import { isAddress } from "viem";
 import { CROSS_V2_PROXY_BASE } from "./config";
 import type { BasketLegSteps, BasketPlanRequest, BasketView } from "./basketTypes";
 import type { V2WalletScanRequest, V2WalletScanResult, V2LiquidateRequest, V2LiquidateQuote } from "../../basket/api/contracts";
@@ -199,8 +200,13 @@ export function createCrossV2Client(o: CrossV2ClientOptions = {}) {
     },
     /** Same request as quote(): a direct quote, a two-order journey, or none (which still carries the quote).
      *  With `onPartial` the quote is streamed: the routes found so far arrive as they are found; the returned body stays the one to act on. */
-    journeyQuote(i: QuoteInput, signal?: AbortSignal, onPartial?: (quote: WireQuoteResponse) => void): Promise<JourneyPlanResponse> {
-      return request<JourneyPlanResponse>("POST", "/v2/journeys/quote", { signal, body: quoteBody(i), ...(onPartial ? { onPartial } : {}) });
+    journeyQuote(i: QuoteInput & { connectedEvmAddress?: string }, signal?: AbortSignal, onPartial?: (quote: WireQuoteResponse) => void): Promise<JourneyPlanResponse> {
+      const address = i.connectedEvmAddress;
+      const ownWallet = i.toAsset.startsWith("eip155:") && address && isAddress(address) && address.toLowerCase() === i.recipient.toLowerCase();
+      return request<JourneyPlanResponse>("POST", "/v2/journeys/quote", {
+        signal, body: { ...quoteBody(i), ...(ownWallet ? { recipientIsOwnWallet: true, connectedEvmAddress: address } : {}) },
+        ...(onPartial ? { onPartial } : {}),
+      });
     },
     corridors(signal?: AbortSignal): Promise<CorridorsResponse> {
       return request<CorridorsResponse>("GET", "/v2/capabilities/corridors", { signal });
@@ -253,7 +259,8 @@ export function createCrossV2Client(o: CrossV2ClientOptions = {}) {
       return request<{ journeyId: string; hop1IntentId: string; replayed: boolean; hop1Plan?: WirePlan }>("POST", "/v2/journeys", {
         signal,
         idempotencyKey,
-        body: { hop1: q.execution.hop1.plan, hop2Preview: q.execution.hop2Preview.plan, journey: q.journey, sender, ...(humanAcceptance ? { humanAcceptance } : {}) },
+        body: { hop1: q.execution.hop1.plan, hop2Preview: q.execution.hop2Preview.plan, journey: q.journey, sender,
+          ...(q.tail === "swap" ? { tail: q.tail } : {}), ...(humanAcceptance ? { humanAcceptance } : {}) },
       });
     },
     journey(journeyId: string, signal?: AbortSignal): Promise<JourneyDetail> {

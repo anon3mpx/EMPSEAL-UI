@@ -4,7 +4,9 @@ import { MicroLabel, wk } from "../../../design-system/widgetKit";
 import { v2ChainById } from "./assets";
 import type { JourneyView } from "./types";
 import type { V2JourneyState } from "./useV2Journey";
-import { formatUnitsShort } from "./widgetView";
+import { formatUnitsShort, railDisplayName } from "./widgetView";
+import DepositInstructions, { type DepositInstructionsProps } from "./DepositInstructions";
+import { chainIdOfCaip2 } from "./nonEvm";
 
 export interface CrossV2JourneyPanelProps {
   journeyId: string;
@@ -14,9 +16,11 @@ export interface CrossV2JourneyPanelProps {
   toChain: string;
   ticker: (asset: string) => string;
   onDone: () => void;
+  tail?: "swap";
+  deposit?: DepositInstructionsProps;
 }
 
-const chainName = (caip2: string) => v2ChainById(Number(caip2.split(":")[1]))?.name ?? caip2;
+const chainName = (caip2: string) => v2ChainById(chainIdOfCaip2(caip2) ?? NaN)?.name ?? caip2;
 
 function fundsText(v: JourneyView, via: string): string {
   switch (v.funds) {
@@ -36,11 +40,17 @@ function fundsText(v: JourneyView, via: string): string {
 const legTone = (status: string | undefined) =>
   status === "delivered" || status === "claimed" ? wk.ok : status === "failed" || status === "refunded" ? wk.bad : status ? wk.orange : wk.t3;
 
-export default function CrossV2JourneyPanel({ journeyId, j, fromChain, viaChain, toChain, ticker, onDone }: CrossV2JourneyPanelProps) {
+export default function CrossV2JourneyPanel({ journeyId, j, fromChain, viaChain, toChain, ticker, onDone, tail, deposit }: CrossV2JourneyPanelProps) {
   const v = j.detail?.view;
   const via = chainName(v?.received?.chain ?? viaChain);
   const done = v?.state === "completed";
   const action = v?.nextAction;
+  const rail = j.detail?.journey?.hops[0]?.rail;
+  const native = v2ChainById(chainIdOfCaip2(toChain) ?? NaN)?.ticker;
+  // An unverified provider receipt for a swap tail is a native payout, not a spendable ERC-20 credit.
+  const blocked = tail === "swap" && v?.state === "needs_review" && rail && native
+    ? `${railDisplayName(rail)} delivered native ${native}; it stays in your wallet. Swap it yourself or keep it.`
+    : undefined;
   // Shown only when an order spending the received asset states its decimals: a guessed unit would misstate the amount.
   const receivedDecimals = j.detail?.next?.execution.plan.journey.from.decimals ?? j.newTerms?.offer.journey.input.decimals;
   return (
@@ -50,13 +60,15 @@ export default function CrossV2JourneyPanel({ journeyId, j, fromChain, viaChain,
       </div>
       <div style={{ border: `1px solid ${wk.border}`, borderRadius: 10, padding: "16px 18px", display: "flex", flexDirection: "column", gap: 10 }}>
         <Leg n={1} label={`${chainName(fromChain)} → ${via}`} status={v?.hop1?.status} />
-        <Leg n={2} label={`${via} → ${chainName(toChain)}`} status={v?.hop2?.status ?? (v ? "not started" : undefined)} />
-        <p style={{ margin: 0, fontSize: 12, lineHeight: 1.55, color: wk.t1 }}>{j.stepNote ?? (v ? fundsText(v, via) : "Loading the journey…")}</p>
+        <Leg n={2} label={tail === "swap" ? `Swap on ${via}` : `${via} → ${chainName(toChain)}`} status={blocked ? "blocked" : v?.hop2?.status ?? (v ? "not started" : undefined)} />
+        <p style={{ margin: 0, fontSize: 12, lineHeight: 1.55, color: wk.t1 }}>{blocked ?? j.stepNote ?? (v ? fundsText(v, via) : "Loading the journey…")}</p>
         {v?.received && receivedDecimals !== undefined && (
           <Row label={`Received on ${via}`} value={`${formatUnitsShort({ amount: v.received.amount, decimals: receivedDecimals })} ${ticker(v.received.asset)}`} />
         )}
-        {v?.reason && <Row label="Note" value={v.reason} tone={wk.warn} />}
-        {action === "review" && <Row label="Needs review" value={`Contact support with journey ${journeyId}. Your funds are not lost.`} tone={wk.warn} />}
+        {!blocked && v?.reason && <Row label="Note" value={v.reason} tone={wk.warn} />}
+        {!blocked && action === "review" && <Row label="Needs review" value={`Contact support with journey ${journeyId}. Your funds are not lost.`} tone={wk.warn} />}
+        {deposit && (!v || v.funds === "source" || v.funds === "in_transit_first_leg") && v?.state !== "hop1_failed" &&
+          <DepositInstructions key={deposit.intentId} {...deposit} />}
         {j.newTerms && (
           <Row
             label="New terms"
@@ -70,11 +82,13 @@ export default function CrossV2JourneyPanel({ journeyId, j, fromChain, viaChain,
           </p>
         )}
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          {action === "sign_hop1" && <Action primary label="Sign the first order" busy={j.busy} onClick={j.signNext} />}
-          {action === "sign_hop2" && <Action primary label="Sign the second order" busy={j.busy} onClick={j.signNext} />}
+          {action === "sign_hop1" && !deposit && <Action primary label="Sign the first order" busy={j.busy} onClick={j.signNext} />}
+          {action === "sign_hop2" && (tail !== "swap" || j.canSignSwap)
+            ? <Action primary label={tail === "swap" ? `Sign the swap on ${via}` : "Sign the second order"} busy={j.busy} onClick={j.signNext} />
+            : action === "sign_hop2" && <p>Connect the recipient wallet to sign the swap on {via}.</p>}
           {action === "restart_hop2" && !j.newTerms && <Action primary label="Get new terms" busy={j.busy} onClick={j.fetchNewTerms} />}
           {action === "restart_hop2" && j.newTerms && <Action primary label="Accept new terms" busy={j.busy} onClick={j.acceptNewTerms} />}
-          {(done || action === "none") && <Action label="New transfer" busy={false} onClick={onDone} />}
+          {(done || blocked || action === "none") && <Action label="New transfer" busy={false} onClick={onDone} />}
         </div>
       </div>
     </section>

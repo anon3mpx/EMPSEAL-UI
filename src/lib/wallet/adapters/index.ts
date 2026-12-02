@@ -21,17 +21,15 @@ import type { WalletAdapter } from "./types";
  * render at all?).  Update when new adapter impls land.
  */
 const KINDS_WITH_ADAPTERS: ReadonlySet<ChainKind> = new Set<ChainKind>([
-  "solana",  // Phantom (T5a)
-  "bitcoin", // Unisat + Phantom-BTC (T5b)
+  "solana",  // Injected Phantom fallback; V2 AppKit already does Wallet Standard discovery.
+  "bitcoin", // UniSat, Phantom BTC, and Xverse Sats Connect.
   "tron",    // TronLink (T5c)
   "cosmos",  // Keplr + Leap (T5d)
-  // Future per priority signal:
-  // 'doge', 'ltc'   — community adapters less mature; needs assessment
-  // 'aptos', 'sui'  — Petra (Aptos), Suiet (Sui) — Move ecosystem
-  // 'xrp'           — Xumm, GemWallet
-  // 'ton'           — Tonkeeper, OpenMask
-  // 'near'          — MyNearWallet, Meteor
-  // 'xmr', 'ada'    — wallet ecosystem fragmented; less clear priority
+  "xrp",     // Crossmark
+  "ada",     // CIP-30 payment address only
+  // MyDoge's send API does not accept memo/OP_RETURN and its raw signing docs
+  // do not establish the route's committed deposit contract. No verified Litecoin
+  // connector for memo-bearing deposits either. Both keep manual deposits.
 ]);
 
 /**
@@ -71,8 +69,8 @@ export async function loadAdaptersFor(kind: ChainKind): Promise<WalletAdapter[]>
       const m = await import("./impl/cosmos");
       return m.adapters;
     }
-    // case "tron":    { const m = await import("./impl/tron");    return m.adapters; }
-    // case "cosmos":  { const m = await import("./impl/cosmos");  return m.adapters; }
+    case "xrp": return (await import("./impl/xrp")).adapters;
+    case "ada": return (await import("./impl/cardano")).adapters;
     default:
       return [];
   }

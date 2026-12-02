@@ -23,6 +23,8 @@ export interface QuoteLifecycleOptions {
   manualUnlockMs?: number;
   /** Hold auto-refresh (e.g. while the review modal is open or a tx is in flight). */
   paused?: boolean;
+  /** The caller already has a re-quote in flight (e.g. its own expiry re-quote); shown as refreshing. */
+  refreshing?: boolean;
 }
 
 export interface QuoteLifecycle {
@@ -46,6 +48,7 @@ export function useQuoteLifecycle({
   autoRefresh = false,
   manualUnlockMs,
   paused = false,
+  refreshing: externalRefreshing = false,
 }: QuoteLifecycleOptions): QuoteLifecycle {
   const active = !!issuedAt && !!validMs && validMs > 0;
   const [now, setNow] = useState(() => Date.now());
@@ -79,11 +82,12 @@ export function useQuoteLifecycle({
     return () => clearTimeout(t);
   }, [refreshing]);
 
+  const busy = refreshing || externalRefreshing;
   const refresh = useCallback(() => {
-    if (!onRefresh) return;
+    if (!onRefresh || externalRefreshing) return;
     setRefreshing(true);
     onRefresh();
-  }, [onRefresh]);
+  }, [onRefresh, externalRefreshing]);
 
   const ageMs = active ? Math.max(0, now - (issuedAt as number)) : 0;
   const expired = active && ageMs >= (validMs as number);
@@ -99,7 +103,7 @@ export function useQuoteLifecycle({
   }, [active, autoRefresh, expired, issuedAt, onRefresh, pageHidden, paused, refresh]);
 
   if (!active) {
-    return { active, ageSeconds: 0, totalSeconds: 0, remainingPct: 0, canRefresh: false, refreshing, refresh };
+    return { active, ageSeconds: 0, totalSeconds: 0, remainingPct: 0, canRefresh: false, refreshing: busy, refresh };
   }
 
   const totalSeconds = Math.round((validMs as number) / 1000);
@@ -110,8 +114,8 @@ export function useQuoteLifecycle({
     ageSeconds,
     totalSeconds,
     remainingPct: Math.max(0, 100 - (ageMs / (validMs as number)) * 100),
-    canRefresh: !!onRefresh && !refreshing && ageMs >= unlockMs,
-    refreshing,
+    canRefresh: !!onRefresh && !busy && ageMs >= unlockMs,
+    refreshing: busy,
     refresh,
   };
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { AmbiguousSubmission, executeCheckedPlan, performSteps, type WalletPort } from "./execute";
 import { describeV2Error } from "./errors";
-import { makeOffer, SENDER } from "./v2Fixtures";
+import { FROM_ASSET, makeOffer, SENDER } from "./v2Fixtures";
 import type { CrossV2Client } from "./client";
 
 function setup(over: Partial<WalletPort> = {}) {
@@ -113,6 +113,27 @@ describe("composition execution", () => {
 });
 
 describe("deposits", () => {
+  it("runs source-approve and source-swap before the rail step", async () => {
+    const { client, wallet, calls } = setup();
+    const plan = makeOffer().execution.plan;
+    const tx = { type: "tx", chain: "eip155:8453", walletMode: "evm-signer", readiness: "executable", expiresAt: plan.expiresAt } as const;
+    const router = "0x4444444444444444444444444444444444444444";
+    plan.compiled = { rail: "thorchain", shape: "B" };
+    // Even if the deposit is encountered first, it cannot run before the swap is accepted.
+    plan.steps = [
+      { ...tx, id: "deposit", dependsOn: ["source-swap"], to: SENDER, data: "0x02", value: "990000000000000000" },
+      { ...tx, id: "source-swap", dependsOn: ["source-approve"], to: router, data: "0x01", value: "0" },
+      { ...tx, id: "source-approve", type: "approve", dependsOn: [], token: FROM_ASSET, spender: router, amount: "1000000" },
+    ];
+    const result = await performSteps(client, "int_1", "provider-direct", plan, 8453, wallet);
+    expect(calls).toEqual([
+      "chain", "send", "report:source-approve",
+      "chain", "send", "report:source-swap",
+      "chain", "send", "report:deposit",
+    ]);
+    expect(result.waiting).toEqual([]);
+  });
+
   it("evm erc20 deposit sends transfer", async () => {
     const { client, wallet } = setup();
     const plan = makeOffer().execution.plan;

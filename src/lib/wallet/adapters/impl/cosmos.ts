@@ -18,6 +18,7 @@
 // destination, request osmosis-1 → returns an 'osmo1...' address).
 
 import type { WalletAdapter, ConnectResult, WalletAdapterError } from "../types";
+import type { SigningStargateClient } from "@cosmjs/stargate";
 
 function wrapError(
   code: WalletAdapterError["code"],
@@ -41,11 +42,21 @@ interface KeplrProvider {
   enable(chainId: string | string[]): Promise<void>;
   getKey(chainId: string): Promise<KeplrKey>;
   disable?(chainId: string): Promise<void>;
+  getOfflineSigner?(chainId: string, options?: { preferNoSetMemo: boolean; preferNoSetFee: boolean }): Parameters<typeof SigningStargateClient.connectWithSigner>[1];
 }
 
 interface CosmosWindow {
   keplr?: KeplrProvider;
   leap?: KeplrProvider;
+}
+
+export function cosmosMemoProvider(brand: string) {
+  if (typeof window === "undefined") return;
+  const w = window as unknown as CosmosWindow;
+  const provider = brand === "Keplr" ? w.keplr : brand === "Leap" ? w.leap : undefined;
+  // Keplr /api/use-with/cosmjs and Leap Cosmos API Reference document getOfflineSigner.
+  return typeof provider?.getKey === "function" && typeof provider.getOfflineSigner === "function"
+    ? { provider, offlineSigner: provider.getOfflineSigner.bind(provider) } : undefined;
 }
 
 // Default chain for v1 — Cosmos Hub.  Most common destination + the
@@ -83,7 +94,7 @@ function makeAdapter(
         if (!key?.bech32Address) {
           throw wrapError("UNKNOWN", `${brand} did not return a bech32 address`);
         }
-        return { address: key.bech32Address };
+        return { address: key.bech32Address, actions: cosmosMemoProvider(brand) ? ["address", "memo-deposit"] : ["address"] };
       } catch (err: unknown) {
         const code = (err as WalletAdapterError).code;
         if (code) throw err;

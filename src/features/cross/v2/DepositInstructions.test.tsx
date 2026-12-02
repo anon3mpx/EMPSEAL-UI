@@ -3,14 +3,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DepositInstructions from "./DepositInstructions";
 import type { CrossV2Client } from "./client";
 import type { DepositInstruction } from "./planCheck";
+import type { CrossWalletAccount } from "./useCrossWallets";
 
-const mocks = vi.hoisted(() => ({ attach: vi.fn(), copy: vi.fn(), send: vi.fn(), fee: vi.fn(), connect: vi.fn(), installed: false }));
-vi.mock("./useV2Intent", () => ({ useV2Intent: () => ({ status: { status: "created" }, track: vi.fn() }) }));
+const mocks = vi.hoisted(() => ({ attach: vi.fn(), copy: vi.fn(), send: vi.fn(), fee: vi.fn(), connect: vi.fn(), installed: false, sendMemo: vi.fn(), track: vi.fn() }));
+const capabilities = vi.hoisted(() => ({ supports: true }));
+vi.mock("./useV2Intent", () => ({ useV2Intent: () => ({ status: { status: "created" }, track: mocks.track }) }));
 vi.mock("../execution/bitcoinDeposit", () => ({ sendBitcoinDeposit: mocks.send, recommendedBtcFeeRate: mocks.fee }));
+vi.mock("../execution/memoDeposit", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../execution/memoDeposit")>()),
+  sendMemoDeposit: mocks.sendMemo,
+}));
 vi.mock("@/lib/wallet/adapters/impl/bitcoin", () => ({
   adapters: [
-    { brand: "Unisat", isInstalled: () => mocks.installed, connect: mocks.connect },
-    { brand: "Phantom", isInstalled: () => mocks.installed, connect: mocks.connect },
+    { brand: "Unisat", isInstalled: () => mocks.installed, connect: mocks.connect, bitcoinDeposit: { providerName: "unisat", supports: () => capabilities.supports } },
+    { brand: "Phantom", isInstalled: () => mocks.installed, connect: mocks.connect, bitcoinDeposit: { providerName: "phantom", supports: () => capabilities.supports } },
+    { brand: "Xverse", isInstalled: () => mocks.installed, connect: mocks.connect, bitcoinDeposit: { providerName: "xverse", supports: () => capabilities.supports } },
   ],
 }));
 const instruction: DepositInstruction = {
@@ -26,15 +33,19 @@ const instruction: DepositInstruction = {
 const client = { attachReference: mocks.attach } as unknown as CrossV2Client;
 beforeEach(() => {
   vi.clearAllMocks();
+  const saved = new Map<string, string>();
+  vi.stubGlobal("localStorage", { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value) });
+  mocks.sendMemo.mockReset();
   mocks.installed = false;
-  mocks.connect.mockReset().mockResolvedValue({ address: instruction.address });
+  capabilities.supports = true;
+  mocks.connect.mockReset().mockResolvedValue({ address: instruction.address, actions: ["address", "bitcoin-psbt"] });
   mocks.send.mockReset().mockResolvedValue("cd".repeat(32));
   mocks.fee.mockReset().mockResolvedValue({ rate: 8, fallback: false });
-  mocks.attach.mockResolvedValue({});
+  mocks.attach.mockReset().mockResolvedValue({});
   mocks.copy.mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: mocks.copy } });
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe("deposit instructions", () => {
   it("copies the exact amount", () => {
     render(<DepositInstructions instruction={instruction} rail="garden" intentId="int_1" client={client} />);
@@ -94,6 +105,17 @@ describe("BTC wallet sends", () => {
     expect(mocks.send).not.toHaveBeenCalled();
     expect(screen.getByRole("alert").textContent).toContain(`Connect the wallet for ${instruction.address}; this quote refunds to it.`);
   });
+  it("keeps manual instructions for an address-only Bitcoin connector", () => {
+    capabilities.supports = false;
+    show();
+    expect(screen.queryByRole("button", { name: /Send with/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Copy address" })).toBeTruthy();
+  });
+  it("dispatches Xverse through its own payment signer", async () => {
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Send with Xverse" }));
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({ providerName: "xverse", sourceAddress: instruction.address })));
+  });
   it("thorchain txid is attached", async () => {
     show();
     fireEvent.click(screen.getByRole("button", { name: "Send with Phantom" }));
@@ -144,5 +166,55 @@ describe("BTC wallet sends", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send with UniSat" }));
     expect((await screen.findByRole("alert")).textContent).not.toContain("may already have sent");
     expect((screen.getByRole("button", { name: "Send with UniSat" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+describe("native memo deposits", () => {
+  const atom: DepositInstruction = { ...instruction, chain: "cosmos:cosmoshub-4", chainId: 102,
+    asset: "cosmos:cosmoshub-4/slip44:118", address: "cosmos1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqnrql8a", decimals: 6, memo: "=:ETH.ETH: exact memo " };
+  const sourceAddress = "cosmos1skjwj5whet0lpe65qaq4rpq03hjxlwd9nf39lk";
+  const account: CrossWalletAccount = { chain: atom.chain, kind: "cosmos", address: sourceAddress,
+    providerId: "native:cosmos:keplr", brand: "Keplr", actions: ["address", "memo-deposit"] };
+  const show = (selected = account) => {
+    vi.stubGlobal("keplr", { getKey: vi.fn(), getOfflineSigner: vi.fn() });
+    return render(<DepositInstructions instruction={atom} rail="thorchain"
+      intentId="atom_1" client={client} sourceAddress={sourceAddress} account={selected} />);
+  };
+
+  it("keeps the external instructions when wallet-assisted sending is unavailable", () => {
+    show({ ...account, actions: ["address"] });
+    expect(screen.queryByRole("button", { name: "Send with Keplr" })).toBeNull();
+    expect(screen.getByText(/ATOM/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy address" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Copy memo" }));
+    expect(mocks.copy).toHaveBeenCalledWith(atom.memo);
+    expect(screen.getByRole("timer")).toBeTruthy();
+    expect(screen.getByLabelText("Transaction ID")).toBeTruthy();
+  });
+
+  it.each(["broadcast", "attachment"] as const)("keeps tracking after an uncertain %s and prevents another send", async (failure) => {
+    const txid = "ad".repeat(32).toUpperCase();
+    mocks.sendMemo.mockImplementation(async ({ onBroadcasting }) => {
+      onBroadcasting();
+      if (failure === "broadcast") throw new Error("broadcast timed out");
+      return { txid };
+    });
+    if (failure === "attachment") mocks.attach.mockRejectedValueOnce(new Error("tracking offline"));
+    const first = show();
+    fireEvent.click(screen.getByRole("button", { name: "Send with Keplr" }));
+    await screen.findByRole("alert");
+    expect(mocks.sendMemo).toHaveBeenCalledWith(expect.objectContaining({ account, instruction: atom, expectedSourceAddress: sourceAddress }));
+    expect(screen.getByText("Status: created")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Send with Keplr" }) as HTMLButtonElement).disabled).toBe(true);
+    first.unmount();
+    show();
+    const send = screen.getByRole("button", { name: "Send with Keplr" });
+    expect((send as HTMLButtonElement).disabled).toBe(true);
+    if (failure === "broadcast") fireEvent.change(screen.getByLabelText("Transaction ID"), { target: { value: txid } });
+    else expect((screen.getByLabelText("Transaction ID") as HTMLInputElement).value).toBe(txid);
+    fireEvent.click(screen.getByRole("button", { name: "Link transaction" }));
+    await screen.findByRole("button", { name: "Transaction linked" });
+    expect(mocks.attach).toHaveBeenLastCalledWith("atom_1", txid);
+    expect(mocks.sendMemo).toHaveBeenCalledTimes(1);
   });
 });
