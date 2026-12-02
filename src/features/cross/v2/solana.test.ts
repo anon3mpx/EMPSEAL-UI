@@ -3,10 +3,11 @@ import { afterEach, expect, it, vi } from "vitest";
 import { Keypair, PublicKey, SystemProgram, TransactionInstruction, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import { createCrossV2Client, CrossV2ApiError } from "./client";
 import { executeCheckedPlan } from "./execute";
+import { performSolanaSteps } from "./executeSolana";
 import { makeOffer, NOW } from "./v2Fixtures";
 import { describeV2Error } from "./errors";
 import { checkPlan, planHashOf } from "./planCheck";
-import { createSolanaWallet } from "./solanaWallet";
+import { createAppKitSolanaWallet, createSolanaWallet } from "./solanaWallet";
 import { NON_EVM_CHAIN_IDS } from "@/lib/wallet/chainKind";
 const owner = Keypair.fromSeed(new Uint8Array(32).fill(1));
 const chain = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
@@ -177,4 +178,73 @@ it("Phantom signs only the payer and preserves the event signature without broad
   expect(Buffer.from(signed.signatures[1]!)).toEqual(before);
   expect(signed.signatures[0]).not.toEqual(new Uint8Array(64));
   expect(broadcast).not.toHaveBeenCalled();
+});
+
+it.each(["WalletConnect", "Wallet Standard"])("Solana submits the original message and preserves existing signatures (%s)", async (connector) => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW * 1000);
+  const event = Keypair.fromSeed(new Uint8Array(32).fill(2));
+  const tx = new VersionedTransaction(new TransactionMessage({
+    payerKey: owner.publicKey, recentBlockhash: PublicKey.default.toBase58(),
+    instructions: [new TransactionInstruction({
+      programId: SystemProgram.programId, keys: [{ pubkey: event.publicKey, isSigner: true, isWritable: true }], data: Buffer.alloc(0),
+    })],
+  }).compileToV0Message());
+  tx.sign([event]);
+  const original = Buffer.from(tx.serialize());
+  const address = owner.publicKey.toBase58();
+  const provider = {
+    publicKey: owner.publicKey,
+    ...(connector === "WalletConnect"
+      ? { session: { namespaces: { solana: { methods: ["solana_signTransaction"], accounts: [`${chain}:${address}`] } } } }
+      : { wallet: {
+          accounts: [{ address, chains: ["solana:mainnet"], features: ["solana:signTransaction"] }],
+          features: { "solana:signTransaction": { supportedTransactionVersions: [0], signTransaction: vi.fn() } },
+        } }),
+    signTransaction: vi.fn(async (incoming: VersionedTransaction) => {
+      expect(Buffer.from(incoming.serialize())).toEqual(original);
+      incoming.sign([owner]);
+      incoming.signatures[1]!.fill(0); // The wallet only returns its own signature.
+      return incoming;
+    }),
+  };
+  const wallet = createAppKitSolanaWallet(() => ({ address, provider }));
+  const o = offer();
+  const step = o.execution.plan.steps[0]!;
+  if (step.type !== "native_tx") throw new Error("fixture");
+  step.payload = original.toString("base64");
+  const fetchImpl = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (!String(url).endsWith("/solana"))
+      return new Response(JSON.stringify({ intentId: "i", kind: "provider-direct" }));
+    const body = JSON.parse(String(init?.body));
+    const signed = VersionedTransaction.deserialize(Buffer.from(body.signedTransaction, "base64"));
+    expect(signed.message.serialize()).toEqual(tx.message.serialize());
+    expect(signed.signatures[1]).toEqual(tx.signatures[1]);
+    expect(signed.signatures[0]).not.toEqual(new Uint8Array(64));
+    return new Response(JSON.stringify({ signature: "server-signature", replayed: false }));
+  });
+  const result = await executeCheckedPlan(createCrossV2Client({ fetchImpl }), { plan: o.execution.plan, journey: o.journey }, NON_EVM_CHAIN_IDS.SOL, null, {
+    sender: address, solanaWallet: wallet,
+  });
+  expect(result.txs[0]?.hash).toBe("server-signature");
+  expect(provider.signTransaction).toHaveBeenCalledOnce();
+});
+
+it("sign-and-send-only Solana wallet cannot start sign-only execution", async () => {
+  const address = owner.publicKey.toBase58();
+  const provider = {
+    publicKey: owner.publicKey,
+    session: { namespaces: { solana: { methods: ["solana_signAndSendTransaction"], accounts: [`${chain}:${address}`] } } },
+    signTransaction: vi.fn(),
+    signAndSendTransaction: vi.fn(),
+  };
+  const wallet = createAppKitSolanaWallet(() => ({ address, provider }));
+  expect(wallet.canSign?.()).toBe(false);
+  const fetchImpl = vi.fn();
+  await expect(performSolanaSteps(createCrossV2Client({ fetchImpl }), "i", offer().execution.plan, NON_EVM_CHAIN_IDS.SOL, {
+    sender: address, solanaWallet: wallet,
+  })).rejects.toThrow(/sign without broadcasting/i);
+  expect(fetchImpl).not.toHaveBeenCalled();
+  expect(provider.signTransaction).not.toHaveBeenCalled();
+  expect(provider.signAndSendTransaction).not.toHaveBeenCalled();
 });

@@ -1,6 +1,6 @@
 // EMPX's own mainnet deployment, as a reviewed static copy: the plan names a router, a Permit2, rails and settlers, and the page believes none
 // of them unless they are listed here (mirrors the server verifier's registry, ruflo empx-core packages/verify registry.ts).
-// Source: ruflo empx-core/config/deployments.mainnet.json, profileRevision 3776067 (generated 2026-11-04); wrappedNative from
+// Source: ruflo empx-core/config/deployments.mainnet.json, profileRevision d1ae9dd (generated 2026-12-01); wrappedNative from
 // empx-core/server/packages/chain-profile/src/native.ts. Update by hand, with review,
 // whenever that file changes: a stale copy refuses routes rather than accepting the wrong contracts.
 
@@ -30,9 +30,9 @@ const RAILS: EmpxChainDeployment["rails"] = {
 };
 
 export const EMPX_DEPLOYMENTS: Readonly<Record<number, EmpxChainDeployment>> = {
-  10: { chainId: 10, router: ROUTER, permit2: PERMIT2, mode: "permit2", feeRecipient: FEE_RECIPIENT, wrappedNative: "0x4200000000000000000000000000000000000006", rails: RAILS, aggregator: "0x686c652d079A370eC97F93B2b4805Ee06aE25d04" },
-  8453: { chainId: 8453, router: ROUTER, permit2: PERMIT2, mode: "permit2", feeRecipient: FEE_RECIPIENT, wrappedNative: "0x4200000000000000000000000000000000000006", rails: RAILS, aggregator: "0xB12b7C117434B58B7623f994F4D0b4af7BC0Ac37" },
-  42161: { chainId: 42161, router: ROUTER, permit2: PERMIT2, mode: "permit2", feeRecipient: FEE_RECIPIENT, wrappedNative: "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1", rails: RAILS, aggregator: "0xA7772cDBA7739F19dcaE85fe0357929790FD23F9" },
+  10: { chainId: 10, router: ROUTER, permit2: PERMIT2, mode: "permit2", feeRecipient: FEE_RECIPIENT, wrappedNative: "0x4200000000000000000000000000000000000006", rails: RAILS, aggregator: "0xf6D94cdeB216669f14E4d7495DbF4c6352f9fE4B" },
+  8453: { chainId: 8453, router: ROUTER, permit2: PERMIT2, mode: "permit2", feeRecipient: FEE_RECIPIENT, wrappedNative: "0x4200000000000000000000000000000000000006", rails: RAILS, aggregator: "0x5c4dAE2A570aD8b87aD85CEb6C6D56D274636dd3" },
+  42161: { chainId: 42161, router: ROUTER, permit2: PERMIT2, mode: "permit2", feeRecipient: FEE_RECIPIENT, wrappedNative: "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1", rails: RAILS, aggregator: "0x6A061aAfd032e6D4662204fb459110D786498E3e" },
 };
 
 /** EIP-712 domain names the router and Permit2 declare (`EIP712("EMPX Router", "2")`). */

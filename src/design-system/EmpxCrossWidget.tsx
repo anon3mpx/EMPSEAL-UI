@@ -20,14 +20,13 @@ import { ReactNode } from "react";
 import TouchTooltip from "../components/TouchTooltip";
 import { type RouteHop } from "./components";
 import WidgetRoute, { type RouteStep } from "./WidgetRoute";
+import RailPicker, { RailPickerSkeleton } from "./RailPicker";
 import { useQuoteLifecycle } from "./hooks/useQuoteLifecycle";
 import {
   ChainPill,
   ImpactMeter,
   MicroLabel,
   QuoteStatusRow,
-  RailCardStrip,
-  RailCardStripSkeleton,
   ToggleRow,
   TokenIdentityRow,
   WidgetCTA,
@@ -66,8 +65,12 @@ export type CrossRailsState = "idle" | "loading" | "refreshing" | "error" | "emp
 export interface CrossQuoteTiming {
   issuedAt?: number | null;
   validMs?: number | null;
-  /** Offered once the quote expires — cross quotes don't auto-refresh. */
+  /** Offered once the quote expires. The page re-quotes before expiry on its own. */
   onRefresh: () => void;
+  /** A re-quote is already in flight: the row says so and the button waits for it. */
+  refreshing?: boolean;
+  /** Initial SSE partial results are shown and additional rails are still loading. */
+  streaming?: boolean;
 }
 
 export interface CrossGasDrop {
@@ -213,9 +216,10 @@ export default function EmpxCrossWidget({
   onConnect,
 }: EmpxCrossWidgetProps) {
   const lifecycle = useQuoteLifecycle({
-    issuedAt: quote?.issuedAt,
-    validMs: quote?.validMs,
-    onRefresh: quote?.onRefresh,
+    issuedAt: quote?.issuedAt, validMs: quote?.validMs,
+    onRefresh: quote?.onRefresh, refreshing: quote?.refreshing,
+    // As in the swap widget: the flow re-quotes before expiry, so an expiry-only unlock would never come.
+    manualUnlockMs: quote?.validMs ? Math.min(30_000, quote.validMs / 2) : undefined,
   });
   const amountEntered = Number((fromAmount || "0").replace(/,/g, "")) > 0;
   const ctaState: CtaState = !walletConnected
@@ -374,13 +378,13 @@ export default function EmpxCrossWidget({
 
       {/* ── Rails ── */}
       {effectiveRailsState === "loading" ? (
-        <RailCardStripSkeleton />
+        <RailPickerSkeleton />
       ) : effectiveRailsState === "refreshing" && hasRails ? (
         <div style={{ opacity: 0.5, transition: "opacity .15s", pointerEvents: "none" }}>
-          <RailCardStrip rails={rails!} onSelect={onSelectRail!} />
+          <RailPicker rails={rails!} onSelect={onSelectRail!} />
         </div>
       ) : effectiveRailsState === "ready" && hasRails ? (
-        <RailCardStrip rails={rails!} onSelect={onSelectRail!} pending={railsPending} />
+        <RailPicker rails={rails!} onSelect={onSelectRail!} pending={railsPending} />
       ) : railsMessage ? (
         <p
           role={effectiveRailsState === "error" ? "alert" : undefined}
@@ -453,12 +457,13 @@ export default function EmpxCrossWidget({
         />
       </div>
 
-      {lifecycle.active && (
+      {(lifecycle.active || quote?.streaming) && (
         <QuoteStatusRow
           ageSeconds={lifecycle.ageSeconds}
           totalSeconds={lifecycle.totalSeconds}
-          canRefresh={lifecycle.canRefresh}
+          canRefresh={quote?.streaming ? false : lifecycle.canRefresh}
           refreshing={lifecycle.refreshing}
+          streaming={quote?.streaming}
           onRefresh={lifecycle.refresh}
         />
       )}

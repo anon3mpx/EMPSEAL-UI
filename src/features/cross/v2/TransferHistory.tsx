@@ -1,5 +1,6 @@
 // The wallet's earlier transfers, under the Execution panel: route, token, when, and the last status the page saw. Nothing opens by itself;
 // Track opens one in the Execution panel, which then polls the server (the status is the server's word, this list only remembers it).
+// Remove drops a row from this list only; an unfinished one asks again first, since it may still be moving.
 import { useState } from "react";
 import { MicroLabel, wk } from "../../../design-system/widgetKit";
 import { v2ChainById } from "./assets";
@@ -8,23 +9,26 @@ import { chainIdOfCaip2 } from "./nonEvm";
 import { statusLabel } from "./offerView";
 
 const SHOWN = 5;
-const FINAL = new Set(["delivered", "claimed", "refunded", "failed", "delivered_without_gas"]);
+// "expired": the page saw it still `created` past its expiry, so it never executed
+const FINAL = new Set(["delivered", "claimed", "refunded", "failed", "delivered_without_gas", "expired"]);
 
 const chainName = (caip2: string) => {
   const id = chainIdOfCaip2(caip2);
   return (id !== undefined ? v2ChainById(id)?.name : undefined) ?? caip2;
 };
 const statusText = (s?: string) =>
-  !s ? "Not checked yet" : s === "delivered_without_gas" ? "Delivered, gas top-up failed" : FINAL.has(s) ? statusLabel(s) : "In progress";
+  !s ? "Not checked yet" : s === "delivered_without_gas" ? "Delivered, gas top-up failed" : s === "expired" ? "Expired" : FINAL.has(s) ? statusLabel(s) : "In progress";
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
 export default function TransferHistory(p: {
   entries: readonly StoredIntent[];
   activeId: string | null;
   onOpen: (e: StoredIntent) => void;
+  onRemove: (e: StoredIntent) => void;
   ticker: (asset: string) => string;
 }) {
   const [all, setAll] = useState(false);
+  const [confirming, setConfirming] = useState<string | null>(null);
   if (p.entries.length === 0) return null;
   const shown = all ? p.entries : p.entries.slice(0, SHOWN);
   return (
@@ -51,6 +55,22 @@ export default function TransferHistory(p: {
               >
                 {open ? "Open" : "Track"}
               </button>
+              {!open && (
+                <button
+                  type="button"
+                  aria-label={confirming === e.intentId ? "Confirm remove" : "Remove"}
+                  title={done ? "Remove from this list" : "Still in progress: removes it from this list only, the transfer itself is unaffected"}
+                  onClick={() => {
+                    if (done || confirming === e.intentId) {
+                      setConfirming(null);
+                      p.onRemove(e);
+                    } else setConfirming(e.intentId);
+                  }}
+                  style={{ minHeight: 32, borderRadius: 8, padding: "0 10px", fontSize: 11, background: "none", color: confirming === e.intentId ? wk.orange : wk.t3, border: `1px solid ${wk.border}`, cursor: "pointer" }}
+                >
+                  {confirming === e.intentId ? "Remove?" : "Remove"}
+                </button>
+              )}
             </li>
           );
         })}

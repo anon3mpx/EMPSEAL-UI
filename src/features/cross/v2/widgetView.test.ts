@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { createElement } from "react";
+import ConfirmTradeModal from "../../../design-system/components/ConfirmTradeModal";
 import { assetIdOf, defaultToken, tickerForAsset, v2Chains, v2Tokens } from "./assets";
 import { checkOffer } from "./planCheck";
-import { CTX, FROM_ASSET, makeOffer, TO_ASSET } from "./v2Fixtures";
-import { feeBreakdownRows, feeUsd, formatEta, railCardNames, railDisplayName, routeHopsOf, selectedOfferView, toRailCards } from "./widgetView";
+import { CTX, FROM_ASSET, makeOffer, NOW, TO_ASSET } from "./v2Fixtures";
+import { feeBreakdownRows, feeUsd, formatEta, railCardNames, railDisplayName, routeHopsOf, selectedOfferView, sourceSwapReviewRow, toRailCards } from "./widgetView";
 
 const ticker = (a: string) => (a === FROM_ASSET || a === TO_ASSET ? "USDC" : "?");
 
@@ -54,6 +57,38 @@ describe("rail cards", () => {
 });
 
 describe("selected offer view", () => {
+  it("lists the wallet source swap and counts two wallet transactions", () => {
+    // A2's THORChain Base ERC-20 → native Base ETH → BTC plan.
+    const chain = "eip155:8453";
+    const eth = `${chain}/slip44:60`;
+    const btc = "bip122:000000000019d6689c085ae165831e93/slip44:0";
+    const token = "0x3333333333333333333333333333333333333333";
+    const input = { asset: `${chain}/erc20:${token}`, amount: "2000000000", decimals: 6 };
+    const output = { asset: eth, amount: "1000000000000000000", decimals: 18 };
+    const router = "0x4444444444444444444444444444444444444444";
+    const base = { chain, walletMode: "evm-signer", readiness: "executable", expiresAt: NOW + 600 } as const;
+    const { execution: { plan } } = makeOffer({ plan: {
+      journey: { from: input, toAsset: btc, recipient: "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq" },
+      compiled: { rail: "thorchain", shape: "B" },
+      valueLegs: [{ leg: "source_swap", input, output }],
+      steps: [
+        { ...base, id: "source-approve", type: "approve", dependsOn: [], token: input.asset, spender: router, amount: input.amount },
+        { ...base, id: "source-swap", type: "tx", dependsOn: ["source-approve"], to: router, data: "0x01", value: "0" },
+        { ...base, id: "deposit", type: "tx", dependsOn: ["source-swap"], to: "0x2222222222222222222222222222222222222222", data: "0x02", value: "990000000000000000" },
+      ],
+    } });
+    const name = (asset: string) => asset === input.asset ? "TOKEN" : "ETH";
+    const row = sourceSwapReviewRow(plan, name)!;
+    render(createElement(ConfirmTradeModal, {
+      open: true, onClose: () => {}, onConfirm: () => {},
+      fromTicker: "TOKEN", fromAmount: "2000", toTicker: "BTC", toAmount: "0.99", feeRows: [row],
+    }));
+    expect(screen.getByText("Swap TOKEN → ETH")).toBeTruthy();
+    expect(screen.getByText("2 wallet transactions + approval if needed")).toBeTruthy();
+    expect(sourceSwapReviewRow({ ...plan, valueLegs: [] }, name)).toBeUndefined();
+    expect(sourceSwapReviewRow({ ...plan, steps: plan.steps.filter((step) => step.id !== "source-swap") }, name)).toBeUndefined();
+  });
+
   it("shows the server's numbers: output, minimum, fee buckets in USD only with a known price", () => {
     const v = selectedOfferView(makeOffer().journey, "CCTP", ticker, (a) => (a === FROM_ASSET ? 1 : null));
     expect(v).toMatchObject({

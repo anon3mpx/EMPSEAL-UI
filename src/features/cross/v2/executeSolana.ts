@@ -25,7 +25,7 @@ export async function performSolanaSteps(
   )
     throw new Error("Unsupported Solana wallet steps.");
   const wallet = o.solanaWallet;
-  if (!wallet) throw new Error("Connect Phantom to sign this transfer.");
+  if (!wallet || wallet.canSign?.() === false) throw new Error("Choose a Solana wallet that can sign without broadcasting.");
   if (Math.min(plan.expiresAt, s.expiresAt) <= Math.floor(Date.now() / 1000))
     throw new CrossV2ApiError(409, "REQUOTE_REQUIRED", "The Solana transaction expired.", false);
   o.signal?.throwIfAborted();

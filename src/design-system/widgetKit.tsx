@@ -29,7 +29,6 @@
 
 import { CSSProperties, ReactNode, useEffect, useRef, useState } from "react";
 import TouchTooltip from "../components/TouchTooltip";
-import Skeleton from "./components/Skeleton";
 import ResolvedLogo from "./components/ResolvedLogo";
 import { normalizeLogoUrl } from "./data/logoRegistry";
 
@@ -532,19 +531,26 @@ export function WidgetCTA({
 
 /** Quote freshness row: status dot + label on the left, refresh on the right. */
 export function QuoteStatusRow({
-  ageSeconds, totalSeconds, canRefresh, refreshing, onRefresh,
+  ageSeconds, totalSeconds, canRefresh, refreshing, streaming, onRefresh,
 }: {
   ageSeconds: number;
   totalSeconds: number;
   canRefresh: boolean;
   refreshing?: boolean;
+  streaming?: boolean;
   onRefresh?: () => void;
 }) {
   const remaining = Math.max(0, totalSeconds - ageSeconds);
   const stale = remaining === 0;
   const aging = remaining <= totalSeconds / 2;
-  const dot = stale ? wk.t4 : aging ? wk.warn : wk.ok;
-  const text = stale ? "Quote stale" : `Quote fresh · ${remaining}s`;
+  const dot = streaming ? wk.ok : stale ? wk.t4 : aging ? wk.warn : wk.ok;
+  const text = streaming
+    ? "Finding more routes…"
+    : refreshing
+      ? "Refreshing quote…"
+      : stale
+        ? "Quote stale"
+        : `Quote fresh · ${remaining}s`;
 
   return (
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 11 }}>
@@ -567,7 +573,7 @@ export function QuoteStatusRow({
           opacity: canRefresh ? 1 : 0.45, transition: ".2s",
         }}
       >
-        <svg viewBox="0 0 24 24" style={{ width: 11, height: 11, stroke: "currentColor", fill: "none", strokeWidth: 1.7, animation: refreshing ? "empxSpin .7s linear infinite" : undefined }}>
+        <svg viewBox="0 0 24 24" style={{ width: 11, height: 11, stroke: "currentColor", fill: "none", strokeWidth: 1.7, animation: refreshing || streaming ? "empxSpin .7s linear infinite" : undefined }}>
           <path d="M21 12a9 9 0 1 1-3-6.7" />
           <path d="M21 3v6h-6" />
         </svg>
@@ -608,8 +614,8 @@ export function WidgetKitKeyframes() {
 // (design-locked 2026-08-19/20, real interaction verified: wheel scroll,
 // prev/next paging, edge-fade "more" hint). Output + ETA only per card — fee
 // NEVER appears on a card, only in the widget's own Total cost stat, per
-// owner correction. Real protocol logos, curl-verified; Via Labs has none in
-// this icon source, so it gets the bare mode dot rather than a guessed slug.
+// owner correction. Real protocol logos only, each checked 2026-12-02; an
+// unknown rail gets the bare mode dot rather than a guessed logo.
 export interface RailCardData {
   name: string;
   mode: "A" | "B";
@@ -622,28 +628,42 @@ export interface RailCardData {
   tone?: "ok" | "warn" | "bad";
 }
 
-const RAIL_ICON_SLUGS: Record<string, string> = {
-  CCTP: "circle-cctp",
-  "CCTP Fast": "circle-cctp",
-  Axelar: "axelar",
-  LayerZero: "layerzero",
-  "LayerZero VT": "layerzero",
-  Wormhole: "wormhole",
-  "Gas.zip": "gas-zip",
-  THORChain: "thorchain",
-  Chainflip: "chainflip",
-  Maya: "maya-protocol",
-  TeleSwap: "teleswap",
-  "Hyperlane Nexus": "hyperlane",
-  deBridge: "debridge",
-  // "Via Labs" deliberately absent — no working icon found on this source
-  // (curl 404 on via-labs / vialabs) — falls back to the mode dot only.
+const llama = (slug: string) => `https://icons.llamao.fi/icons/protocols/${slug}?w=48&h=48`;
+/** Keyed by rail display name (widgetView's railDisplayName). Each llamao slug was fetched and looked at, not guessed. */
+const RAIL_ICONS: Record<string, string> = {
+  CCTP: llama("circle-cctp"),
+  "CCTP from Solana": llama("circle-cctp"),
+  "CCTP to Solana": llama("circle-cctp"),
+  CCIP: llama("chainlink-ccip"),
+  Axelar: llama("axelar"),
+  LayerZero: llama("layerzero"),
+  "LayerZero VT": llama("layerzero"),
+  Wormhole: llama("wormhole"),
+  "Gas.zip": llama("gas-zip"),
+  THORChain: llama("thorchain"),
+  Chainflip: llama("chainflip"),
+  Maya: llama("maya-protocol"),
+  TeleSwap: llama("teleswap"),
+  "Hyperlane Nexus": llama("hyperlane"),
+  deBridge: llama("debridge"),
+  Garden: llama("garden-finance"),
+  "Swap on Solana via Jupiter": llama("jupiter-aggregator"),
+  // Not on llamao. Bridge: bridge.xyz's own favicon. Heleket: the icon Heleket publishes for its WordPress plugin
+  // (heleket.com did not resolve here). RFQ is EMPX's own market-maker rail, so it carries the EMPX mark.
+  "Bridge (custodial)": "/icons/rails/bridge.png",
+  Heleket: "/icons/rails/heleket.png",
+  RFQ: "/favicon-32x32.png",
 };
 
-/** Protocol-icon URL for a rail name, or null when none is known — never a guessed slug. */
+/** One logo per hop of a rail name: "CCTP Fast", "CCTP 2" and "CCTP → CCIP" resolve through their base rails. Unknown rails get none. */
+export function railIconUrls(railName: string): string[] {
+  const urls = railName.split(" → ").map((hop) => RAIL_ICONS[hop.replace(/ \d+$/, "").replace(/ Fast$/, "")]);
+  return [...new Set(urls.filter((u): u is string => !!u))];
+}
+
+/** The first hop's logo, or null when none is known. */
 export function railIconUrl(railName: string): string | null {
-  const slug = RAIL_ICON_SLUGS[railName];
-  return slug ? `https://icons.llamao.fi/icons/protocols/${slug}?w=48&h=48` : null;
+  return railIconUrls(railName)[0] ?? null;
 }
 
 function RailCard({ rail, onClick }: { rail: RailCardData; onClick: () => void }) {
@@ -789,32 +809,6 @@ export function RailCardStrip({
             <path d="M9 5l7 7-7 7" />
           </svg>
         </span>
-      </div>
-    </div>
-  );
-}
-
-/** Same shape as RailCardStrip (label row + a strip of card-sized blocks) so
- *  the layout doesn't jump when real offers arrive — replaces a plain
- *  "Fetching live quotes…" text line while useLiveOffers() is loading. */
-export function RailCardStripSkeleton({ label = "Rail" }: { label?: string }) {
-  return (
-    <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "16px 0 8px" }}>
-        <MicroLabel>{label}</MicroLabel>
-        <Skeleton variant="rect" width={70} height={11} radius={3} />
-      </div>
-      <div style={{ display: "flex", gap: 8, padding: "2px 2px 10px" }}>
-        {[0, 1, 2].map((i) => (
-          <div key={i} style={{ flex: "0 0 auto", minWidth: 118, padding: "11px 12px 12px", borderRadius: 5, border: `1px solid ${wk.border}` }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 10 }}>
-              <Skeleton variant="circle" width={16} height={16} />
-              <Skeleton variant="text" width={54} height={10} />
-            </div>
-            <Skeleton variant="text" width={64} height={17} style={{ marginBottom: 8 }} />
-            <Skeleton variant="text" width={40} height={9} />
-          </div>
-        ))}
       </div>
     </div>
   );

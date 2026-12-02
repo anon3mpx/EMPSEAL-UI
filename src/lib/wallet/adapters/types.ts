@@ -8,11 +8,10 @@
 // when the user actually clicks "Connect <Wallet>" for that chain kind.
 // This keeps the main bundle ~0 KB for the adapter surface.
 //
-// v1 scope: address-only retrieval.  Signing flows (for Phase B non-EVM
-// SOURCE work) are deferred.  When that lands, AdapterCapabilities widens
-// to include `signTransaction`, `signMessage`, etc.
-
 import type { ChainKind } from "../types";
+
+export type WalletAction = "address" | "evm-sign" | "solana-sign-only" | "bitcoin-psbt" | "memo-deposit";
+export type BitcoinDepositProviderName = "unisat" | "phantom" | "xverse";
 
 export interface WalletAdapterError extends Error {
   code:
@@ -30,6 +29,8 @@ export interface ConnectResult {
   publicKey?: string;
   /** UTXO signing address family when a BTC/LTC wallet exposes it. */
   addressType?: "p2wpkh" | "p2tr";
+  /** Actions verified for this connection; omitted means address-only. */
+  actions?: readonly WalletAction[];
 }
 
 export interface WalletAdapter {
@@ -43,6 +44,8 @@ export interface WalletAdapter {
   installUrl: string;
   /** Optional icon URL (CDN-hosted or embedded data URI).  Falls back to letter pill in UI. */
   iconUrl?: string;
+  /** An installed connector that can sign a deposit PSBT from this address type. */
+  bitcoinDeposit?: { providerName: BitcoinDepositProviderName; supports(sourceAddress: string): boolean };
   /**
    * Request the user to authorize this dApp + return their address.
    * Throws WalletAdapterError on failure.  Caller should toast / display

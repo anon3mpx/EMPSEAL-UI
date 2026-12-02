@@ -27,9 +27,11 @@ function renderWidget(overrides: Partial<EmpxCrossWidgetProps> = {}) {
 }
 
 describe("EmpxCrossWidget", () => {
-  it("renders rail cards and selects a rail", () => {
+  it("shows the selected rail collapsed, and selects another from the opened list", () => {
     const onSelectRail = vi.fn();
     renderWidget({ rails, onSelectRail, railsState: "ready" });
+    expect(screen.queryByText("Across")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /CCTP.*rails compared/ }));
     fireEvent.click(screen.getByText("Across"));
     expect(onSelectRail).toHaveBeenCalledWith("Across");
   });
@@ -151,9 +153,25 @@ describe("EmpxCrossWidget", () => {
     expect(screen.getByText("FREE")).toBeInTheDocument();
   });
 
-  it("shows the quote row with refresh locked until expiry", () => {
+  it("shows the quote row with refresh locked while the quote is new", () => {
     renderWidget({ quote: { issuedAt: Date.now(), validMs: 30_000, onRefresh: vi.fn() } });
     expect(screen.getByText(/quote fresh · 30s/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /refresh/i })).toBeDisabled();
+  });
+
+  // The flow re-quotes before expiry, so a refresh that unlocked only at expiry would never unlock.
+  it("unlocks refresh halfway through the quote, before it expires", () => {
+    const onRefresh = vi.fn();
+    renderWidget({ quote: { issuedAt: Date.now() - 31_000, validMs: 60_000, onRefresh } });
+    fireEvent.click(screen.getByRole("button", { name: /refresh/i }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows 'Finding more routes…' in the quote status row while SSE results are still streaming", () => {
+    renderWidget({ quote: { issuedAt: null, validMs: null, streaming: true, onRefresh: vi.fn() } });
+    expect(screen.getByText("Finding more routes…")).toBeInTheDocument();
+    expect(screen.queryByText(/Refreshing quote/i)).toBeNull();
+    expect(screen.queryByText(/Quote fresh/i)).toBeNull();
     expect(screen.getByRole("button", { name: /refresh/i })).toBeDisabled();
   });
 });

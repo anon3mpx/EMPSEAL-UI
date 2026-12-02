@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { CrossV2Client } from "./client";
-import { useV2Quote } from "./useV2Quote";
+import { requoteDelayMs, useV2Quote } from "./useV2Quote";
 import { FROM_ASSET, makeOffer, RECIPIENT, SENDER, TO_ASSET } from "./v2Fixtures";
 import type { WireQuoteResponse } from "./types";
 
@@ -37,5 +37,58 @@ describe("useV2Quote streaming", () => {
     await act(async () => s.fail(new Error("connection lost")));
     await waitFor(() => expect(result.current.streaming).toBe(false));
     expect([result.current.state, result.current.offers.length, result.current.error]).toEqual(["ready", 1, null]);
+  });
+});
+
+describe("useV2Quote refresh", () => {
+  it("starts the expiry re-quote early enough for the last quote's latency to land before expiry", () => {
+    // A 16 s quote must start at least 16 s (plus the lead) before its 60 s window ends, not 3 s before.
+    expect(requoteDelayMs({ issuedAt: 0, validMs: 60_000, latencyMs: 16_000, now: 0 })).toBeLessThanOrEqual(60_000 - 16_000 - 3_000);
+    expect(requoteDelayMs({ issuedAt: 0, validMs: 60_000, latencyMs: 0, now: 0 })).toBe(57_000);
+    expect(requoteDelayMs({ issuedAt: 0, validMs: 10_000, latencyMs: 30_000, now: 0 })).toBe(15_000);
+  });
+
+  it("computes validMs from eligible plans first so a short-expiry withheld offer does not shorten refresh cadence", async () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const eligible = makeOffer({ plan: { id: "eligible", expiresAt: nowSec + 120 }, journey: { expiresAt: nowSec + 120 } });
+    const shortWithheld = makeOffer({ plan: { id: "held", expiresAt: nowSec + 10 }, journey: { expiresAt: nowSec + 10 } });
+    const client = {
+      journeyQuote: vi.fn(async () => ({ kind: "direct", quote: { plans: [eligible], withheld: [shortWithheld] } })),
+    } as unknown as CrossV2Client;
+    const { result } = renderHook(() => useV2Quote(client, input, String));
+    await waitFor(() => expect(result.current.state).toBe("ready"), { timeout: 3_000 });
+    expect(result.current.validMs).toBeGreaterThanOrEqual(55_000);
+
+    // When no eligible plans exist, falls back to withheld expiry.
+    const fallbackClient = {
+      journeyQuote: vi.fn(async () => ({ kind: "direct", quote: { plans: [], withheld: [shortWithheld] } })),
+    } as unknown as CrossV2Client;
+    const { result: fallback } = renderHook(() => useV2Quote(fallbackClient, input, String));
+    await waitFor(() => expect(fallback.current.state).toBe("empty"), { timeout: 3_000 });
+    expect(fallback.current.validMs).toBeLessThanOrEqual(11_000);
+  });
+
+  it("a refresh while a quote is in flight neither aborts nor restarts it", async () => {
+    let calls = 0;
+    const signals: AbortSignal[] = [];
+    const finishers: ((r: unknown) => void)[] = [];
+    const journeyQuote = vi.fn((_i: unknown, signal: AbortSignal) => {
+      calls += 1; signals.push(signal);
+      return new Promise((ok) => finishers.push(ok));
+    });
+    const client = { journeyQuote } as unknown as CrossV2Client;
+    const { result } = renderHook(() => useV2Quote(client, input, String));
+    await waitFor(() => expect(calls).toBe(1), { timeout: 3_000 });
+    await act(async () => finishers[0]!({ kind: "direct", quote: { plans: [a] } }));
+    await waitFor(() => expect(result.current.state).toBe("ready"));
+    act(() => result.current.refresh());
+    await waitFor(() => expect(calls).toBe(2), { timeout: 3_000 });
+    expect(result.current.refreshing).toBe(true);
+    act(() => result.current.refresh());
+    await new Promise((r) => setTimeout(r, 700));
+    expect(calls).toBe(2);
+    expect(signals[1]!.aborted).toBe(false);
+    await act(async () => finishers[1]!({ kind: "direct", quote: { plans: [b] } }));
+    await waitFor(() => expect(result.current.refreshing).toBe(false));
   });
 });

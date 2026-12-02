@@ -76,6 +76,7 @@ const KIND_LABEL = {
  *   Marks the input as required for screen readers / form validation.
  * @param {string} [props.id]
  *   HTML id for the input (defaults to "destination-address-input").
+ * @param {boolean} [props.showWalletConnect] Whether to show this field's own connector.
  */
 export default function DestinationAddressInput({
   chainKind,
@@ -87,6 +88,7 @@ export default function DestinationAddressInput({
   label = "Destination address",
   required = false,
   id = "destination-address-input",
+  showWalletConnect = true,
 }) {
   const [result, setResult] = useState({ valid: false });
   const [touched, setTouched] = useState(false);
@@ -103,7 +105,7 @@ export default function DestinationAddressInput({
   // Adapter availability comes from the registry (not the validator).  The
   // validator's isAdapterAvailable() method is inert in v1 — the registry
   // is the single source of truth for which kinds have working adapters.
-  const adapterAvailable = hasAdaptersFor(chainKind);
+  const adapterAvailable = showWalletConnect && hasAdaptersFor(chainKind);
   const prettyName = chainLabel || KIND_LABEL[chainKind] || chainKind;
 
   // Re-validate whenever value or chainKind changes.

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CrossV2Client } from "./client";
 import type { WalletPort } from "./execute";
+import type { SolanaWalletPort } from "./solanaWallet";
 import { checkTwoHop } from "./journeyCheck";
 import { forgetJourney, openJourneys, rememberJourney, type StoredJourney } from "./journeyStore";
 import { startTwoHop, useV2Journey, type V2JourneyState } from "./useV2Journey";
@@ -24,41 +25,54 @@ export interface V2TwoHopFlow {
   clear: () => void;
 }
 
-export function useV2TwoHopFlow(client: CrossV2Client, sender: string | undefined, wallet: WalletPort | null, describeError: (e: unknown) => string): V2TwoHopFlow {
+export function useV2TwoHopFlow(client: CrossV2Client, sender: string | undefined, wallet: WalletPort | null, describeError: (e: unknown) => string, solanaWallet?: SolanaWalletPort): V2TwoHopFlow {
   const [stored, setStored] = useState<StoredJourney | null>(null);
+  const [owner, setOwner] = useState<string>();
   const commitKeys = useRef(new Map<string, string>());
 
-  // Resume: the newest journey this wallet left open.
+  const walletAddress = wallet?.address;
+  // A swap tail is listed under the wallet that will sign it, not a pasted refund address.
   useEffect(() => {
-    setStored(sender ? openJourneys(sender)[0] ?? null : null);
-  }, [sender]);
+    if (stored) return;
+    const owners = [...new Set([walletAddress, sender])];
+    const found = owners.flatMap((address) => address ? openJourneys(address).map((entry) => ({ address, entry })) : [])
+      .sort((a, b) => b.entry.createdAt - a.entry.createdAt)[0];
+    if (found) { setStored(found.entry); setOwner(found.address); }
+  }, [sender, walletAddress]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const want = useMemo(
-    () => (sender && stored ? { sender, toAsset: stored.toAsset, recipient: stored.recipient } : null),
-    [sender, stored],
+    () => (owner && stored ? { sender: stored.sender ?? owner, toAsset: stored.toAsset, recipient: stored.recipient, tail: stored.tail, viaAsset: stored.viaAsset, historyOwner: owner } : null),
+    [owner, stored],
   );
-  const j = useV2Journey(client, stored?.journeyId ?? null, wallet, want, describeError);
+  const j = useV2Journey(client, stored?.journeyId ?? null, wallet, want, describeError, solanaWallet);
 
   const start = useCallback(
     async (t: TwoHopInfo, req: TwoHopRequest, onStep: (note: string | null) => void): Promise<string | null> => {
-      if (!sender || !wallet) return "Connect a wallet first.";
-      const check = checkTwoHop(t.quote, { ...req, sender, now: Math.floor(Date.now() / 1000) });
+      if (!sender) return "Connect a wallet or enter a source address first.";
+      if (req.fromAsset.startsWith("eip155:") && wallet?.address.toLowerCase() !== sender.toLowerCase())
+        return "Connect the wallet that owns the first order.";
+      const check = checkTwoHop(t.quote, { ...req, sender, connectedEvmAddress: wallet?.address, now: Math.floor(Date.now() / 1000) });
       if (!check.ok || !check.hop1?.plan) return `This route can no longer be signed: ${check.problems[0]}. Refresh the quote.`;
       const hop1 = t.quote.execution.hop1.plan;
-      const commitKey = commitKeys.current.get(hop1.hash) ?? `journey-${crypto.randomUUID()}`;
-      commitKeys.current.set(hop1.hash, commitKey);
-      const entry = (journeyId: string): StoredJourney => ({
-        journeyId, createdAt: Date.now(), fromChain: req.fromAsset.split("/")[0]!, viaChain: t.viaChain, toChain: req.toAsset.split("/")[0]!,
-        toAsset: req.toAsset, recipient: req.recipient,
+      const key = `${hop1.hash}:${t.quote.execution.hop2Preview.plan.hash}`;
+      const commitKey = commitKeys.current.get(key) ?? `journey-${crypto.randomUUID()}`;
+      commitKeys.current.set(key, commitKey);
+      const historyOwner = t.quote.tail === "swap" ? req.recipient : sender;
+      const createdAt = Date.now();
+      const entry = (journeyId: string, deposit?: StoredJourney["deposit"]): StoredJourney => ({
+        journeyId, createdAt, fromChain: req.fromAsset.split("/")[0]!, viaChain: t.viaChain, toChain: req.toAsset.split("/")[0]!,
+        toAsset: req.toAsset, recipient: req.recipient, tail: t.quote.tail, viaAsset: t.viaAsset, sender, deposit,
       });
       let started: string | null = null;
       try {
         await startTwoHop(client, t.quote, { plan: check.hop1.plan, sourceChainId: check.hop1.sourceChainId! }, wallet, {
-          commitKey,
-          remember: (journeyId) => {
+          commitKey, sender, solanaWallet,
+          remember: (journeyId, deposit) => {
             started = journeyId;
-            rememberJourney(sender, entry(journeyId));
-            setStored(entry(journeyId));
+            const saved = entry(journeyId, deposit);
+            rememberJourney(historyOwner, saved);
+            setOwner(historyOwner);
+            setStored(saved);
           },
           onStep: (id, phase) => onStep(phase === "wallet" ? `Confirm in your wallet (${id})` : phase === "confirming" ? `Waiting for confirmation (${id})` : null),
         });
@@ -70,13 +84,14 @@ export function useV2TwoHopFlow(client: CrossV2Client, sender: string | undefine
         onStep(null);
       }
     },
-    [client, sender, wallet, describeError],
+    [client, sender, wallet, solanaWallet, describeError],
   );
 
   const clear = useCallback(() => {
-    if (sender && stored) forgetJourney(sender, stored.journeyId);
+    if (owner && stored) forgetJourney(owner, stored.journeyId);
     setStored(null);
-  }, [sender, stored]);
+    setOwner(undefined);
+  }, [owner, stored]);
 
   return { journeyId: stored?.journeyId ?? null, stored, j, start, clear };
 }
