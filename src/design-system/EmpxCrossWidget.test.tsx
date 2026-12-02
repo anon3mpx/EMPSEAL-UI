@@ -27,9 +27,11 @@ function renderWidget(overrides: Partial<EmpxCrossWidgetProps> = {}) {
 }
 
 describe("EmpxCrossWidget", () => {
-  it("renders rail cards and selects a rail", () => {
+  it("shows the selected rail collapsed, and selects another from the opened list", () => {
     const onSelectRail = vi.fn();
     renderWidget({ rails, onSelectRail, railsState: "ready" });
+    expect(screen.queryByText("Across")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /CCTP.*rails compared/ }));
     fireEvent.click(screen.getByText("Across"));
     expect(onSelectRail).toHaveBeenCalledWith("Across");
   });
@@ -163,5 +165,13 @@ describe("EmpxCrossWidget", () => {
     renderWidget({ quote: { issuedAt: Date.now() - 31_000, validMs: 60_000, onRefresh } });
     fireEvent.click(screen.getByRole("button", { name: /refresh/i }));
     expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows 'Finding more routes…' in the quote status row while SSE results are still streaming", () => {
+    renderWidget({ quote: { issuedAt: null, validMs: null, streaming: true, onRefresh: vi.fn() } });
+    expect(screen.getByText("Finding more routes…")).toBeInTheDocument();
+    expect(screen.queryByText(/Refreshing quote/i)).toBeNull();
+    expect(screen.queryByText(/Quote fresh/i)).toBeNull();
+    expect(screen.getByRole("button", { name: /refresh/i })).toBeDisabled();
   });
 });

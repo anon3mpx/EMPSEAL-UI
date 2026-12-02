@@ -14,7 +14,7 @@ import { useV2Balances } from "../../../design-system/hooks/useV2Balances";
 import { WidgetKitKeyframes } from "../../../design-system/widgetKit";
 import type { V2TokenConfig } from "../../../design-system/data/v2TokenView";
 import { assetIdOf, assetInfo, defaultToken, outputTokenOf, tickerForAsset, v2ChainById, v2Tokens } from "./assets";
-import { createCrossV2Client } from "./client";
+import { createCrossV2Client, CrossV2ApiError } from "./client";
 import CrossV2ExecutionPanel from "./CrossV2ExecutionPanel";
 import TransferHistory from "./TransferHistory";
 import CrossV2JourneyPanel from "./CrossV2JourneyPanel";
@@ -219,6 +219,9 @@ export default function CrossV2Flow() {
       if (r.tracking === "unavailable" || r.tracking === "failed")
         toast.info("Sent. Live tracking for this provider is not linked yet, so the status may stay pending: check the provider's explorer.");
     } catch (e) {
+      // the server refused the attempt (4xx) before any transaction left the wallet: nothing moved, so it is not kept in the history
+      if (record.intentId && record.sourceTxs.length === 0 && e instanceof CrossV2ApiError && e.status >= 400 && e.status < 500)
+        intent.forget(record.intentId, record.sender);
       const v = describeV2Error(e);
       setExecError(v.text);
       setExecErrorRef(v.requestId);
@@ -400,7 +403,7 @@ export default function CrossV2Flow() {
           swapDisabled={!(chosen?.check.ok || twoHop) || (!port && !sourceIsNative) || executing || sameChain || quoting}
           swapLoading={quoting || executing}
           swapLabel={quoting ? "Fetching route..." : chosen || twoHop ? walletAction.label : twoHopOffer?.check.ok ? "Pick the two-step route" : unfundedOut ? `Not enough ${fromToken?.ticker ?? "funds"}` : "No route"}
-          quote={quoteSender && quote.issuedAt ? { issuedAt: quote.issuedAt, validMs: quote.validMs, onRefresh: quote.refresh, refreshing: quote.refreshing } : undefined}
+          quote={quoteSender && (quote.issuedAt || quote.streaming) ? { issuedAt: quote.issuedAt, validMs: quote.validMs, onRefresh: quote.refresh, refreshing: quote.refreshing, streaming: quote.streaming } : undefined}
           notice={notice}
         />
         {journeyFlow.journeyId && storedJourney && (
@@ -430,7 +433,7 @@ export default function CrossV2Flow() {
             onDone={() => { setInFlight(false); intent.clear(); setExecError(null); setExecErrorRef(undefined); quote.refresh(); }} onHide={executing ? undefined : () => { setInFlight(false); intent.clear(); }}
           />
         )}
-        <TransferHistory entries={intent.history} activeId={intentId} onOpen={(e) => { setExecError(null); intent.track(e); }} ticker={ticker} />
+        <TransferHistory entries={intent.history} activeId={intentId} onOpen={(e) => { setExecError(null); intent.track(e); }} onRemove={(e) => intent.forget(e.intentId)} ticker={ticker} />
       </main>
       {wallets.picker && <WalletModal open onClose={wallets.picker.close} wallets={wallets.picker.wallets} onSelect={wallets.picker.select} />}
       {chainPicker && (

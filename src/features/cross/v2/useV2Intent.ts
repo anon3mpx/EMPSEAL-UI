@@ -1,12 +1,12 @@
 // One single-order transfer after it was committed (plan 7.1–7.3): polls GET /v2/intents/:id with backoff (2 s → 15 s) until a terminal
 // status, keeps it in the wallet's history with its last status, and claims a parked delivery for its recipient. The status is the server's word.
 // An earlier transfer is never opened by itself on load: it is listed in `history`, and `track` opens it.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { encodeFunctionData, parseAbi } from "viem";
 import type { CrossV2Client } from "./client";
 import { EMPX_DEPLOYMENTS } from "./deployments";
 import type { WalletPort } from "./execute";
-import { noteIntentStatus, openIntents, rememberIntent, type StoredIntent } from "./journeyStore";
+import { forgetIntent, noteIntentStatus, openIntents, rememberIntent, type StoredIntent } from "./journeyStore";
 import { TERMINAL_STATUSES, type CompositionStatus, type IntentStatus } from "./types";
 
 const POLL_START_MS = 2_000;
@@ -42,6 +42,8 @@ export interface V2IntentState {
   track: (i: StoredIntent) => void;
   claim: () => Promise<string | null>;
   clear: () => void;
+  /** Drops a transfer from this wallet's history (browser storage only; the server's record is unaffected) and closes it if open. */
+  forget: (intentId: string, owner?: string) => void;
 }
 
 export function useV2Intent(client: CrossV2Client, sender: string | undefined, wallet: WalletPort | null, describeError: (e: unknown) => string): V2IntentState {
@@ -53,6 +55,9 @@ export function useV2Intent(client: CrossV2Client, sender: string | undefined, w
   const [nonce, setNonce] = useState(0);
   const [history, setHistory] = useState<StoredIntent[]>([]);
   const intentId = stored?.intentId ?? null;
+  // read by `forget`, which an in-flight execute calls from an earlier render
+  const storedRef = useRef(stored);
+  storedRef.current = stored;
   const reloadHistory = useCallback(() => setHistory(sender ? openIntents(sender) : []), [sender]);
 
   const trackingSender = stored?.sender;
@@ -71,11 +76,13 @@ export function useV2Intent(client: CrossV2Client, sender: string | undefined, w
         setStatus(s);
         setComposition(combined);
         setPollError(null);
+        // still `created` past its expiry: the order was never executed and its deadline has passed, so it never will be (the server counts it failed)
+        const expired = !combined && s.status === "created" && s.expiresAt <= Date.now() / 1000;
         if (trackingSender) {
-          noteIntentStatus(trackingSender, intentId, combined ? combined.state : s.status);
+          noteIntentStatus(trackingSender, intentId, combined ? combined.state : expired ? "expired" : s.status);
           if (trackingSender === sender) reloadHistory();
         }
-        if (combined ? combined.state !== "in_progress" : TERMINAL_STATUSES.has(s.status)) return;
+        if (combined ? combined.state !== "in_progress" : expired || TERMINAL_STATUSES.has(s.status)) return;
       } catch (e) {
         if (ctl.signal.aborted) return;
         setPollError(describeError(e));
@@ -127,5 +134,16 @@ export function useV2Intent(client: CrossV2Client, sender: string | undefined, w
     setPollError(null);
   }, []);
 
-  return { intentId, stored, history, status, composition, pollError, claiming, track, claim, clear };
+  const forget = useCallback(
+    (id: string, owner?: string) => {
+      const open = storedRef.current?.intentId === id ? storedRef.current : null;
+      const wallet = owner ?? open?.sender ?? sender;
+      if (wallet) forgetIntent(wallet, id);
+      if (open) clear();
+      reloadHistory();
+    },
+    [sender, clear, reloadHistory],
+  );
+
+  return { intentId, stored, history, status, composition, pollError, claiming, track, claim, clear, forget };
 }

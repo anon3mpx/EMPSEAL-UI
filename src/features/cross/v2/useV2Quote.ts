@@ -75,12 +75,12 @@ export function unfundedOf(q: WireQuoteResponse): V2QuoteState["unfunded"] {
   return f ? { rail: f.rail, expected: f.expected! } : null;
 }
 
-const DEBOUNCE_MS = 450;
+const DEBOUNCE_MS = 300;
 /** Re-quote this long before the first offer expires, so a selected route is never shown stale. */
 const EXPIRY_LEAD_MS = 3_000;
 /** Prices move: re-quote at least this often, even when the server's plans stay valid longer (a held-back plan can be valid for 30 min). */
 const REFRESH_MAX_MS = 60_000;
-const REQUOTE_MIN_WAIT_MS = 5_000;
+const REQUOTE_MIN_WAIT_MS = 15_000;
 
 /** When to start the expiry re-quote: early enough that a quote as slow as the last one lands before this one expires. */
 export function requoteDelayMs(q: { issuedAt: number; validMs: number; latencyMs: number; now: number }): number {
@@ -195,7 +195,9 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
         const checked = plans.map((o) => check(o, toAsset));
         const held = (q.withheld ?? []).map((o) => check(o, toAsset, true));
         const subs = (q.substitutes ?? []).map((s) => ({ asset: s.asset, offers: (s.plans ?? []).map((o) => check(o, s.asset)) }));
-        const expiries = [...plans, ...(q.withheld ?? []), ...(q.substitutes ?? []).flatMap((s) => s.plans ?? [])].map((p) => p.journey.expiresAt);
+        const primaryExpiries = plans.map((p) => p.journey.expiresAt);
+        const fallbackExpiries = [...(q.withheld ?? []), ...(q.substitutes ?? []).flatMap((s) => s.plans ?? [])].map((p) => p.journey.expiresAt);
+        const expiries = primaryExpiries.length > 0 ? primaryExpiries : fallbackExpiries;
         if (res.kind === "two_hop") expiries.push(res.journey.expiresAt);
         const firstExpiry = Math.min(...expiries);
         setOffers(checked);
@@ -250,13 +252,13 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
     };
   }, [client, fromAsset, fromDecimals, toAsset, amount, sender, recipient, input.sender, connectedEvmAddress, fromChainId, toChainId, nonce, describeError]);
 
-  // Expiry re-quote: never while the user is reviewing or signing (the confirm modal has its own refresh).
+  // Expiry re-quote: never while the user is reviewing or signing (the confirm modal has its own refresh), or while streaming.
   useEffect(() => {
-    if (paused || issuedAt === null || validMs === null || state === "loading" || state === "refreshing") return;
+    if (paused || streaming || issuedAt === null || validMs === null || state === "loading" || state === "refreshing") return;
     const wait = requoteDelayMs({ issuedAt, validMs, latencyMs: latencyMs.current, now: Date.now() });
     const t = setTimeout(() => setNonce((n) => n + 1), wait);
     return () => clearTimeout(t);
-  }, [paused, issuedAt, validMs, state]);
+  }, [paused, streaming, issuedAt, validMs, state]);
 
   // Retry after a failure, backing off.
   useEffect(() => {

@@ -45,7 +45,27 @@ describe("useV2Quote refresh", () => {
     // A 16 s quote must start at least 16 s (plus the lead) before its 60 s window ends, not 3 s before.
     expect(requoteDelayMs({ issuedAt: 0, validMs: 60_000, latencyMs: 16_000, now: 0 })).toBeLessThanOrEqual(60_000 - 16_000 - 3_000);
     expect(requoteDelayMs({ issuedAt: 0, validMs: 60_000, latencyMs: 0, now: 0 })).toBe(57_000);
-    expect(requoteDelayMs({ issuedAt: 0, validMs: 10_000, latencyMs: 30_000, now: 0 })).toBe(5_000);
+    expect(requoteDelayMs({ issuedAt: 0, validMs: 10_000, latencyMs: 30_000, now: 0 })).toBe(15_000);
+  });
+
+  it("computes validMs from eligible plans first so a short-expiry withheld offer does not shorten refresh cadence", async () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const eligible = makeOffer({ plan: { id: "eligible", expiresAt: nowSec + 120 }, journey: { expiresAt: nowSec + 120 } });
+    const shortWithheld = makeOffer({ plan: { id: "held", expiresAt: nowSec + 10 }, journey: { expiresAt: nowSec + 10 } });
+    const client = {
+      journeyQuote: vi.fn(async () => ({ kind: "direct", quote: { plans: [eligible], withheld: [shortWithheld] } })),
+    } as unknown as CrossV2Client;
+    const { result } = renderHook(() => useV2Quote(client, input, String));
+    await waitFor(() => expect(result.current.state).toBe("ready"), { timeout: 3_000 });
+    expect(result.current.validMs).toBeGreaterThanOrEqual(55_000);
+
+    // When no eligible plans exist, falls back to withheld expiry.
+    const fallbackClient = {
+      journeyQuote: vi.fn(async () => ({ kind: "direct", quote: { plans: [], withheld: [shortWithheld] } })),
+    } as unknown as CrossV2Client;
+    const { result: fallback } = renderHook(() => useV2Quote(fallbackClient, input, String));
+    await waitFor(() => expect(fallback.current.state).toBe("empty"), { timeout: 3_000 });
+    expect(fallback.current.validMs).toBeLessThanOrEqual(11_000);
   });
 
   it("a refresh while a quote is in flight neither aborts nor restarts it", async () => {
