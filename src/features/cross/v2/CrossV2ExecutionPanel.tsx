@@ -1,11 +1,15 @@
 // Execution + tracking under the widget, in the V1 page's visual language: V1's three stages (Payment, Settlement, Delivery) filled from the
 // server's intent status, explorer links for the transactions, the claim for a parked delivery, and a copyable support reference.
 // It shows what the server reports; delivery is never inferred from a signature or a transaction.
+import { useEffect, useRef, useState } from "react";
 import { getExplorerTxUrl } from "../../../design-system/data/explorers";
 import { MicroLabel, wk } from "../../../design-system/widgetKit";
 import { statusLabel } from "./offerView";
 import type { CompositionStatus, IntentStatus } from "./types";
 import DepositInstructions, { type DepositInstructionsProps } from "./DepositInstructions";
+import { canNotify, notifyArrivalOnce, notifyGranted, requestArrivalNotice } from "./arrivalNotice";
+import type { StoredIntent } from "./journeyStore";
+import { TERMINAL_STATUSES, remainingLabel, remainingSec } from "./receiptTiming";
 
 export interface CrossV2ExecutionPanelProps {
   stepNote: string | null;
@@ -27,6 +31,32 @@ export interface CrossV2ExecutionPanelProps {
   /** Closes the panel on an unfinished transfer (it stays in the history). Absent while the page is signing its steps. */
   onHide?: () => void;
   deposit?: Omit<DepositInstructionsProps, "intentId">;
+  /** Commit time and quoted estimate stored on this device, for the countdown before the server sends its own. */
+  stored?: Pick<StoredIntent, "createdAt" | "etaSec"> | null;
+}
+
+/** The link that reopens this transfer's receipt. */
+export const receiptLink = (intentId: string) => `${window.location.origin}/cross-v2?engine=v2&intent=${encodeURIComponent(intentId)}`;
+
+/** Countdown, "taking longer" line, share link and arrival notice for an unfinished transfer. */
+function useReceipt(intentId: string | null, status: IntentStatus | null, stored: Pick<StoredIntent, "createdAt" | "etaSec"> | null | undefined) {
+  const [nowMs, setNow] = useState(() => Date.now());
+  const [notifyOn, setNotifyOn] = useState(notifyGranted);
+  const sawPending = useRef<string | null>(null);
+  const left = stored ? remainingSec({ status, stored, nowMs }) : null;
+  useEffect(() => {
+    if (!left || left.overdue) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [left?.overdue, left == null]);
+  useEffect(() => {
+    if (!intentId || !status) return;
+    if (!TERMINAL_STATUSES.has(status.status)) sawPending.current = intentId;
+    else if (status.status === "delivered" && sawPending.current === intentId)
+      notifyArrivalOnce(intentId, "Transfer arrived", "Your funds are in the destination wallet.");
+  }, [intentId, status?.status]);
+  const stuck = Boolean(status?.recovery) || Boolean(left?.overdue);
+  return { left, stuck, notifyOn, setNotifyOn };
 }
 
 type StageState = "done" | "active" | "todo" | "warn" | "bad";
@@ -94,6 +124,8 @@ export default function CrossV2ExecutionPanel(p: CrossV2ExecutionPanelProps) {
   const { stepNote, intentId, status, delivered, error, onDone } = p;
   const finished = p.composition ? p.composition.state !== "in_progress" : status ? ["delivered", "claimed", "refunded", "failed"].includes(status.status) : false;
   const sent = p.sentTxs ?? [];
+  const receipt = useReceipt(intentId, status, p.stored);
+  const open = Boolean(intentId) && !finished && !error;
   return (
     <section aria-label="Execution" data-testid="cross-v2-status" style={{ width: "100%", maxWidth: wk.columnWidth, marginTop: 28 }}>
       <div style={{ marginBottom: 12 }}>
@@ -111,6 +143,8 @@ export default function CrossV2ExecutionPanel(p: CrossV2ExecutionPanelProps) {
               <span style={{ marginLeft: "auto", fontSize: 11, color: wk.t2 }}>{st.note ?? NOTE[st.state] ?? ""}</span>
             </div>
           ))}
+        {open && receipt.stuck && <span style={{ fontSize: 11, color: wk.warn }}>Taking longer than usual</span>}
+        {open && !receipt.stuck && receipt.left && <span style={{ fontSize: 11, color: wk.t2 }}>{remainingLabel(receipt.left.sec)}</span>}
         {status && <Row label="Status" value={statusLabel(status.status)} />}
         {p.composition && <Row label="Combined status" value={p.composition.state === "delivered_without_gas" ? "Delivered, gas top-up failed" : p.composition.state === "delivered" ? "Delivered with gas" : p.composition.state === "failed" ? "Transfer failed" : "Transfer and gas in progress"} />}
         {p.composition?.gas && <Row label="Gas top-up" value={typeof p.composition.gas === "string" ? "Requote required — review a fresh gas offer" : "error" in p.composition.gas ? p.composition.gas.error : statusLabel(p.composition.gas.status)} />}
@@ -161,6 +195,10 @@ export default function CrossV2ExecutionPanel(p: CrossV2ExecutionPanelProps) {
           {p.canClaim && <Button primary label={p.claiming ? "Claiming…" : "Claim to recipient"} disabled={Boolean(p.claiming)} onClick={() => p.onClaim?.()} />}
           {(finished || error) &&<Button label="New transfer" onClick={onDone} />}
           {!finished && !error && intentId && p.onHide && <Button label="Hide" onClick={p.onHide} />}
+          {intentId && <Button label="Copy link" onClick={() => void navigator.clipboard?.writeText(receiptLink(intentId)).catch(() => undefined)} />}
+          {open && !receipt.notifyOn && canNotify() && (
+            <Button label="Notify me on arrival" onClick={() => void requestArrivalNotice().then((ok) => receipt.setNotifyOn(ok))} />
+          )}
         </div>
       </div>
     </section>

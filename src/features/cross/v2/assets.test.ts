@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assetIdOf, defaultToken, outputTokenOf, v2Tokens } from "./assets";
+import { assetIdOf, defaultToken, outputTokenOf, tokenByKey, v2Tokens } from "./assets";
 
 describe("outputTokenOf", () => {
   const usdc = defaultToken(42161, "USDC")!;
@@ -17,5 +17,18 @@ describe("outputTokenOf", () => {
     const t = outputTokenOf(42161, usdc, "eip155:42161/erc20:0x1234567890abcdef1234567890abcdef12345678")!;
     expect(t.ticker).toBe("0x1234…5678");
     expect(t.address).toBe("0x1234567890abcdef1234567890abcdef12345678");
+  });
+});
+
+describe("tokenByKey", () => {
+  it("finds a chain's native token by keyword and others by address, any case", () => {
+    expect(tokenByKey(42161, "native")?.ticker).toBe("ETH");
+    const usdc = defaultToken(42161, "USDC")!;
+    expect(tokenByKey(42161, usdc.address!.toUpperCase().replace("0X", "0x"))).toEqual(usdc);
+  });
+  it("is undefined for an unknown token or a missing key", () => {
+    expect(tokenByKey(42161, "0x000000000000000000000000000000000000dead")).toBeUndefined();
+    expect(tokenByKey(42161, undefined)).toBeUndefined();
+    expect(tokenByKey(undefined, "native")).toBeUndefined();
   });
 });

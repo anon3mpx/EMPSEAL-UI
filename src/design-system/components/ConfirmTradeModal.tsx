@@ -6,6 +6,8 @@ import PrimaryButton from "./PrimaryButton";
 import QuoteCountdown from "./QuoteCountdown";
 import RouteVisualization, { RouteHop } from "./RouteVisualization";
 import SplitRouteVisualization, { SplitBranch } from "./SplitRouteVisualization";
+import WalletAfterPreview from "./WalletAfterPreview";
+import type { TxPreview } from "../data/txPreview";
 
 interface ConfirmTradeModalProps {
   open: boolean;
@@ -43,6 +45,8 @@ interface ConfirmTradeModalProps {
   warning?: string;
   /** Confirm button label. */
   confirmLabel?: string;
+  /** Balance changes and simulation result; a revert disables confirm. */
+  preview?: TxPreview | null;
 }
 
 export default function ConfirmTradeModal({
@@ -69,7 +73,9 @@ export default function ConfirmTradeModal({
   onRefreshQuote,
   warning,
   confirmLabel = "Confirm trade",
+  preview,
 }: ConfirmTradeModalProps) {
+  const wouldFail = preview?.status === "reverts";
   return (
     <Modal
       open={open}
@@ -93,8 +99,8 @@ export default function ConfirmTradeModal({
           <PrimaryButton variant="secondary" onClick={onClose} fullWidth>
             Cancel
           </PrimaryButton>
-          <PrimaryButton onClick={onConfirm} loading={confirming} fullWidth>
-            {confirmLabel}
+          <PrimaryButton onClick={onConfirm} loading={confirming} disabled={wouldFail} fullWidth>
+            {wouldFail ? `Would fail: ${preview?.reason ?? "Unknown reason"}` : confirmLabel}
           </PrimaryButton>
         </div>
       }
@@ -258,6 +264,8 @@ export default function ConfirmTradeModal({
 
       {/* Fees */}
       <FeeBreakdown rows={feeRows} bordered />
+
+      {preview && <WalletAfterPreview preview={preview} onRefreshQuote={onRefreshQuote} />}
 
       {warning && (
         <div

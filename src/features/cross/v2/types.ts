@@ -257,7 +257,13 @@ export interface IntentStatus {
   /** A parked delivery the recipient can claim on the destination settler (`SettlerBase.claim(key, to)`); null or absent otherwise. */
   claim?: { chain: string; settler: string; key: string; recipient: string; token: string; amount: string } | null;
   /** Source and destination transactions the server has seen, in order. */
-  transactions?: Array<{ kind: "source" | "destination"; chain: string; txHash: string }>;
+  transactions?: Array<{ kind: "source" | "destination"; chain: string; txHash: string; observedAt?: string }>;
+  /** Gate G2: server timestamps (ISO 8601) and its arrival estimate. Absent on older servers. */
+  createdAt?: string;
+  updatedAt?: string;
+  etaSec?: number | null;
+  /** Present when the server sees the transfer as stuck. */
+  recovery?: ({ stuckSinceSec: number } & Record<string, unknown>) | null;
 }
 export interface CompositionLeg {
   plan: WirePlan;

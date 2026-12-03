@@ -98,6 +98,31 @@ describe("useSwapExecution", () => {
     );
   });
 
+  it("reports through notify instead of toasts when the caller supplies it", async () => {
+    const signer = { sendTransaction: vi.fn() };
+    mocks.routerState.current = {
+      router: { checkSplitAllowance: vi.fn().mockResolvedValue({ approved: true }) },
+      signer,
+    };
+    const preparedRoute = {
+      source: "sdk",
+      routing: "split",
+      tradeInfo: { timestamp: Date.now() - 60_000, validUntil: Date.now() - 1 },
+      calldata: { to: tokenOut, data: "0x1234", value: "0" },
+      recipient: owner,
+      executionRequest: buildExecutionRequest(),
+    };
+    const notify = { error: vi.fn(), success: vi.fn() };
+    const { result } = renderHook(() => useSwapExecution({ ...buildProps(preparedRoute), notify }));
+
+    await act(async () => {
+      await result.current.confirmSwap();
+    });
+
+    expect(notify.error).toHaveBeenCalledWith("Quote expired. Refresh the quote and try again.");
+    expect(mocks.toastError).not.toHaveBeenCalled();
+  });
+
   it("approves, reprepares, validates, and then submits a fresh split route", async () => {
     const events = [];
     const approvalWait = vi.fn().mockResolvedValue({ status: 1 });

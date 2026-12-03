@@ -129,6 +129,9 @@ export interface EmpxCrossWidgetProps {
   /** The route's steps kept apart (source swap, bridge, destination swap). */
   steps?: RouteStep[];
 
+  /** Narrow screens: show one "Route ›" stat that opens the route sheet instead of the card strip. */
+  routesCompact?: boolean;
+  onOpenRoute?: () => void;
   rails?: RailCardData[];
   onSelectRail?: (name: string) => void;
   /** Live-offer fetch state. Omit to just render `rails` when present. */
@@ -199,6 +202,8 @@ export default function EmpxCrossWidget({
   steps,
   rails,
   onSelectRail,
+  routesCompact,
+  onOpenRoute,
   railsState,
   railsMessage,
   railsPending,
@@ -383,6 +388,8 @@ export default function EmpxCrossWidget({
         <div style={{ opacity: 0.5, transition: "opacity .15s", pointerEvents: "none" }}>
           <RailPicker rails={rails!} onSelect={onSelectRail!} />
         </div>
+      ) : effectiveRailsState === "ready" && hasRails && routesCompact && onOpenRoute ? (
+        <RouteStat rails={rails!} onOpen={onOpenRoute} pending={railsPending} />
       ) : effectiveRailsState === "ready" && hasRails ? (
         <RailPicker rails={rails!} onSelect={onSelectRail!} pending={railsPending} />
       ) : railsMessage ? (
@@ -429,7 +436,7 @@ export default function EmpxCrossWidget({
           <div style={{ fontSize: 12.5, fontWeight: 500, color: wk.t1, marginTop: 6, fontVariantNumeric: "tabular-nums" }}>
             {estimatedTime ?? "—"}
           </div>
-          <div style={{ fontSize: 9.5, color: wk.t3, marginTop: 4 }}>Live from rail quote</div>
+          <div style={{ fontSize: 9.5, color: wk.t3, marginTop: 4 }}>Live quote</div>
         </div>
         {priceImpactBps != null && <ImpactMeter bps={priceImpactBps} />}
       </div>
@@ -497,5 +504,26 @@ export default function EmpxCrossWidget({
         </div>
       )}
     </WidgetShell>
+  );
+}
+
+/** The compact stand-in for the rail strip: the chosen route, one tap from the sheet. */
+function RouteStat({ rails, onOpen, pending }: { rails: RailCardData[]; onOpen: () => void; pending?: boolean }) {
+  const active = rails.find((r) => r.isActive) ?? rails[0]!;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      style={{ display: "block", width: "100%", marginTop: 18, padding: 0, background: "none", border: "none", textAlign: "left", cursor: "pointer", color: "inherit", fontFamily: "inherit" }}
+    >
+      <MicroLabel>Route ›</MicroLabel>
+      <div style={{ fontSize: 12.5, fontWeight: 500, color: wk.t1, marginTop: 6 }}>
+        {active.name}
+        <span style={{ color: wk.t3, fontWeight: 400 }}> · {active.eta}</span>
+      </div>
+      <div style={{ fontSize: 9.5, color: wk.t3, marginTop: 4 }}>
+        {rails.length > 1 ? `${rails.length} routes${pending ? " so far" : ""} · Tap to compare` : "Tap for details"}
+      </div>
+    </button>
   );
 }

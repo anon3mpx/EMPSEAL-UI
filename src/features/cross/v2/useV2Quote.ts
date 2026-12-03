@@ -12,6 +12,7 @@ import { checkOffer } from "./planCheck";
 import type { BelowMinimum, JourneyQuote, TwoHopQuote, WireOffer, WireQuoteResponse, WithheldOffer } from "./types";
 import type { CheckedOffer } from "./widgetView";
 import { addressValidFor, chainIdOfCaip2 } from "./nonEvm";
+import { placeholderAddressFor } from "./quotePlaceholder";
 import { isNonEvmChain } from "@/lib/wallet/chainKind";
 
 export interface V2QuoteInput {
@@ -25,6 +26,8 @@ export interface V2QuoteInput {
   connectedEvmAddress?: string;
   /** Stops the expiry re-quote (confirm modal open, or executing). */
   paused?: boolean;
+  /** No wallet yet: price routes with stand-in addresses (the result is indicative only). */
+  allowPlaceholder?: boolean;
 }
 
 export type CheckedWithheld = CheckedOffer & { offer: WithheldOffer };
@@ -66,6 +69,8 @@ export interface V2QuoteState {
   streaming: boolean;
   /** A re-quote of the transfer on screen is in flight (the shown offers are still the previous ones). */
   refreshing: boolean;
+  /** The routes on screen were priced with stand-in addresses: show them, never review or commit them. */
+  indicative: boolean;
   refresh: () => void;
 }
 
@@ -106,6 +111,7 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
   const [failures, setFailures] = useState(0);
   const [forNewInput, setForNewInput] = useState(false);
   const [streaming, setStreaming] = useState(false);
+  const [indicative, setIndicative] = useState(false);
   const shownKey = useRef<string | null>(null);
   const [nonce, setNonce] = useState(0);
   const hasOffers = useRef(false);
@@ -114,10 +120,11 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
   const latencyMs = useRef(0);
   hasOffers.current = offers.length > 0 || withheld.length > 0;
 
-  const { fromAsset, fromDecimals, toAsset, amount, recipient, connectedEvmAddress, paused } = input;
+  const { fromAsset, fromDecimals, toAsset, amount, recipient, connectedEvmAddress, paused, allowPlaceholder } = input;
   const fromChainId = chainIdOfCaip2(fromAsset.split("/")[0]);
   const toChainId = chainIdOfCaip2(toAsset.split("/")[0]);
-  const sender = (isNonEvmChain(fromChainId) ? input.sourceAddress : input.sender)?.trim();
+  const realSender = (isNonEvmChain(fromChainId) ? input.sourceAddress : input.sender)?.trim();
+  const sender = realSender || (allowPlaceholder ? placeholderAddressFor(fromChainId) : undefined);
 
   const clear = () => {
     setOffers([]);
@@ -137,7 +144,9 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
     } catch {
       base = 0n;
     }
-    const to = recipient?.trim() || (isNonEvmChain(toChainId) ? undefined : input.sender?.trim());
+    const realTo = recipient?.trim() || (isNonEvmChain(toChainId) ? undefined : input.sender?.trim());
+    const to = realTo || (allowPlaceholder ? placeholderAddressFor(toChainId) : undefined);
+    const standIn = !realSender || !realTo;
     const ready = Boolean(sender && to && fromChainId !== undefined && toChainId !== undefined && addressValidFor(fromChainId, sender) && addressValidFor(toChainId, to) && base > 0n && fromAsset !== toAsset);
     if (!ready) {
       inFlight.current = false;
@@ -145,6 +154,7 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
       shownKey.current = null;
       setForNewInput(false);
       clear();
+      setIndicative(false);
       setError(null);
       setIssuedAt(null);
       setState("idle");
@@ -175,6 +185,7 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
         streamed = true;
         setOffers(plans);
         setWithheld(held);
+        setIndicative(standIn);
         setStreaming(true);
         shownKey.current = key;
         setForNewInput(false);
@@ -201,6 +212,7 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
         if (res.kind === "two_hop") expiries.push(res.journey.expiresAt);
         const firstExpiry = Math.min(...expiries);
         setOffers(checked);
+        setIndicative(standIn);
         const gas = q.gasTopUp?.plan;
         setGasTopUp(gas ? { reason: q.gasTopUp!.reason, offer: {
           offer: gas,
@@ -250,7 +262,7 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
       ctl.abort();
       clearTimeout(timer);
     };
-  }, [client, fromAsset, fromDecimals, toAsset, amount, sender, recipient, input.sender, connectedEvmAddress, fromChainId, toChainId, nonce, describeError]);
+  }, [client, fromAsset, fromDecimals, toAsset, amount, sender, realSender, recipient, input.sender, allowPlaceholder, connectedEvmAddress, fromChainId, toChainId, nonce, describeError]);
 
   // Expiry re-quote: never while the user is reviewing or signing (the confirm modal has its own refresh), or while streaming.
   useEffect(() => {
@@ -268,5 +280,5 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
   }, [paused, state, failures]);
 
   const refresh = useCallback(() => { if (!inFlight.current) setNonce((n) => n + 1); }, []);
-  return { refreshing: state === "refreshing", state, offers, gasTopUp, withheld, substitutes, belowMinimum, unfunded, noneReason, twoHop, degraded, issuedAt, validMs, error, forNewInput, streaming, refresh };
+  return { refreshing: state === "refreshing", state, offers, gasTopUp, withheld, substitutes, belowMinimum, unfunded, noneReason, twoHop, degraded, issuedAt, validMs, error, forNewInput, streaming, indicative, refresh };
 }

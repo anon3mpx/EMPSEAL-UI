@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { CrossV2Client } from "./client";
-import { requoteDelayMs, useV2Quote } from "./useV2Quote";
+import { requoteDelayMs, useV2Quote, type V2QuoteInput } from "./useV2Quote";
 import { FROM_ASSET, makeOffer, RECIPIENT, SENDER, TO_ASSET } from "./v2Fixtures";
 import type { WireQuoteResponse } from "./types";
 
@@ -90,5 +90,45 @@ describe("useV2Quote refresh", () => {
     expect(signals[1]!.aborted).toBe(false);
     await act(async () => finishers[1]!({ kind: "direct", quote: { plans: [b] } }));
     await waitFor(() => expect(result.current.refreshing).toBe(false));
+  });
+});
+
+describe("useV2Quote before a wallet connects", () => {
+  const STAND_IN = "0x1111111111111111111111111111111111111111";
+  const REAL = "0x3333333333333333333333333333333333333333";
+  const noWallet = { fromAsset: FROM_ASSET, fromDecimals: 6, toAsset: TO_ASSET, amount: "1", allowPlaceholder: true };
+  const answering = () => ({ journeyQuote: vi.fn(async (_input: { sender: string; recipient: string }) => ({ kind: "direct", quote: { plans: [a] } })) });
+
+  it("quotes with stand-in addresses when allowed and no wallet, and marks the result indicative", async () => {
+    const c = answering();
+    const { result } = renderHook(() => useV2Quote(c as unknown as CrossV2Client, noWallet, String));
+    await waitFor(() => expect(result.current.state).toBe("ready"), { timeout: 3_000 });
+    expect(c.journeyQuote.mock.calls[0]![0]).toMatchObject({ sender: STAND_IN, recipient: STAND_IN });
+    expect(result.current.indicative).toBe(true);
+    expect(result.current.offers.length).toBeGreaterThan(0);
+  });
+
+  it("requotes with the real sender once a wallet connects", async () => {
+    const c = answering();
+    const { result, rerender } = renderHook((props: V2QuoteInput) => useV2Quote(c as unknown as CrossV2Client, props, String), { initialProps: noWallet as V2QuoteInput });
+    await waitFor(() => expect(result.current.indicative).toBe(true), { timeout: 3_000 });
+    rerender({ ...noWallet, sender: REAL, allowPlaceholder: false });
+    await waitFor(() => expect(c.journeyQuote).toHaveBeenCalledTimes(2), { timeout: 3_000 });
+    expect(c.journeyQuote.mock.calls[1]![0]).toMatchObject({ sender: REAL, recipient: REAL });
+    await waitFor(() => expect(result.current.indicative).toBe(false));
+  });
+
+  it("does not quote a source family without a stand-in", async () => {
+    const c = answering();
+    renderHook(() => useV2Quote(c as unknown as CrossV2Client, { ...noWallet, fromAsset: "bip122:000000000019d6689c085ae165831e93/slip44:0", fromDecimals: 8 }, String));
+    await new Promise((r) => setTimeout(r, 500));
+    expect(c.journeyQuote).not.toHaveBeenCalled();
+  });
+
+  it("never quotes with stand-ins unless allowed", async () => {
+    const c = answering();
+    renderHook(() => useV2Quote(c as unknown as CrossV2Client, { ...noWallet, allowPlaceholder: false }, String));
+    await new Promise((r) => setTimeout(r, 500));
+    expect(c.journeyQuote).not.toHaveBeenCalled();
   });
 });

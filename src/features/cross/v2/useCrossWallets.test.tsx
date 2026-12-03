@@ -13,7 +13,7 @@ const SOL2 = "AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9";
 const ATOM = "cosmos1skjwj5whet0lpe65qaq4rpq03hjxlwd9nf39lk";
 const mocks = vi.hoisted(() => ({ quote: vi.fn(), from: 99, to: 8453 }));
 vi.mock("./client", () => ({ createCrossV2Client: () => ({ journeyQuote: mocks.quote, solanaBalance: async () => ({ amount: "0", decimals: null }) }) }));
-vi.mock("wagmi", () => ({ useBalance: () => ({}) }));
+vi.mock("wagmi", () => ({ useBalance: () => ({}), usePublicClient: () => undefined }));
 vi.mock("../../../design-system/hooks/useWalletConnection", () => ({ useWalletConnection: () => ({ walletState: { status: "connected", address: EVM, chain: { id: 8453 } }, walletOptions: [] }) }));
 vi.mock("../../../design-system/hooks/useAccountSnapshot", () => ({ useAccountSnapshot: () => ({}) }));
 vi.mock("../../../design-system/hooks/useV2Balances", () => ({ useV2Balances: () => ({}) }));
@@ -30,7 +30,7 @@ vi.mock("../../../design-system/components", () => {
     WalletButton: ({ address, connected, onConnect }: { address?: string; connected: boolean; onConnect: () => void }) => <><output aria-label="Header account">{address}</output>{!connected && <button onClick={onConnect}>Open wallets</button>}</>,
     WalletModal: ({ open, wallets, onSelect }: { open: boolean; wallets: WalletOption[]; onSelect: (w: WalletOption) => void }) => open && wallets.map((w) => <button key={w.id} onClick={() => onSelect(w)}>{w.name}</button>),
     ConfirmTradeModal: ({ open }: { open: boolean }) => open && <div role="dialog">Review</div>,
-    DappFooter: empty, AccountModal: empty, NetworkSelector: empty, ChainLogo: empty, TokenLogo: empty,
+    DappFooter: empty, AccountModal: empty, NetworkSelector: empty, RouteSheet: empty, ChainLogo: empty, TokenLogo: empty,
     ChainPicker: empty, TokenPicker: empty, Toaster: empty, useIsMobile: () => false, toast: { error: vi.fn(), info: vi.fn() },
   };
 });

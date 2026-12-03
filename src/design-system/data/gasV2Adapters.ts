@@ -121,7 +121,7 @@ function chainMeta(chainId: number, raw?: any): GasV2Chain {
 
   return {
     id: chainId,
-    name: raw?.name ?? configured?.name ?? `Chain ${chainId}`,
+    name: configured?.name ?? raw?.name ?? `Chain ${chainId}`,
     ticker: raw?.symbol ?? raw?.ticker ?? configured?.ticker ?? "GAS",
     color: configured?.color,
     nativeUsd: estimates.nativeUsd,

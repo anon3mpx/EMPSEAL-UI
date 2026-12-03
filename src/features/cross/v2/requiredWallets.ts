@@ -55,7 +55,10 @@ export function nextWalletAction(req: WalletRequirements, wallets: WalletState):
       ? { kind: "connect-source", label: `Connect ${name} wallet` }
       : { kind: "enter-source", label: `Enter ${name} address` };
   }
-  if (!meets(req.toChainId, req.destination, req.destinationAction, wallets.recipient, wallets.destination)) {
+  // Same family and only an address needed: with no recipient typed, funds go to the source wallet.
+  const recipient = wallets.recipient
+    || (req.source === req.destination && req.destinationAction === "address" ? wallets.sourceAddress : undefined);
+  if (!meets(req.toChainId, req.destination, req.destinationAction, recipient, wallets.destination)) {
     const name = v2ChainById(req.toChainId)?.name ?? req.destination;
     return req.destinationAction === "evm-sign" && wallets.canConnect("destination")
       ? { kind: "connect-destination", label: `Connect ${name} wallet` }

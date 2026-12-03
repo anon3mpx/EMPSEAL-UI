@@ -84,3 +84,14 @@ it("swap tail marks the destination as must-sign and a different connected accou
   expect(nextWalletAction(requirements, { ...wallets, destination: evm(ARB) }).kind).toBe("connect-destination");
   expect(nextWalletAction(requirements, { ...wallets, destination: evm(BASE, EVM.toUpperCase().replace("0X", "0x")) }).kind).toBe("ready");
 });
+
+it("EVM to EVM needs only the source wallet and no typed recipient", () => {
+  const requirements = requiredWallets(BASE, ARB, quote);
+  expect(nextWalletAction(requirements, { canConnect: () => true }).kind).toBe("connect-source");
+  expect(nextWalletAction(requirements, { source: evm(BASE), sourceAddress: EVM, canConnect: () => true }).kind).toBe("ready");
+});
+
+it("a cross-family route still asks for a recipient", () => {
+  const requirements = requiredWallets(BASE, IDS.SOL, quote);
+  expect(nextWalletAction(requirements, { source: evm(BASE), sourceAddress: EVM, canConnect: none }).kind).toBe("enter-destination");
+});

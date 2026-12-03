@@ -316,7 +316,7 @@ export default function EmpxMultiWidget({
           </div>
           {engine !== "v2" && onToggleGasTopUp && <ToggleRow
             title="Gas top-up on arrival"
-            hint={`Deliver a little native ${leg.chain.name} gas alongside the swap, via the Gas.zip side-leg.`}
+            hint={`Deliver a little native ${leg.chain.name} gas, sent alongside your transfer.`}
             enabled={!!leg.gasTopUpEnabled}
             onToggle={() => onToggleGasTopUp(leg.id)}
           />}

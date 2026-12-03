@@ -86,6 +86,8 @@ export interface StoredIntent {
   sourceTxs: Array<{ chainId: number; hash: string; stepId?: string }>;
   /** The last status the page saw (the intent's, or the combined state with a gas top-up), for the history list. */
   lastStatus?: string;
+  /** The quoted arrival estimate at commit, for the receipt countdown. */
+  etaSec?: number | null;
 }
 const intents = walletList<StoredIntent & { id: string }>("empx.v2.intents", MAX_HISTORY);
 export const openIntents = (wallet: string): StoredIntent[] => intents.list(wallet);

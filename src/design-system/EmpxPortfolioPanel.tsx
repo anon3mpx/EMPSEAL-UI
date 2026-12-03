@@ -7,6 +7,15 @@
 import { useMemo, useState } from "react";
 import { Card, ChainBadge, Collapsible, LogoTile, Pill, TokenLogo } from "./components";
 import { useIsMobile } from "./breakpoints";
+import { wk } from "./widgetKit";
+
+export type AssetAction = "swap" | "move";
+
+/** Shared by the sort header and the rows; a trailing column holds Swap/Move on wide screens. */
+function assetGrid(isMobile: boolean | undefined, withActions: boolean): string {
+  if (isMobile) return "minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 1.1fr)";
+  return `minmax(0, 1.5fr) minmax(80px, 0.6fr) minmax(0, 0.9fr) minmax(0, 0.9fr) minmax(0, 1.1fr)${withActions ? " auto" : ""}`;
+}
 
 // Logic constants — tunable, sourced from chain registry / SDK config
 const MAX_VISIBLE_CHAIN_CHIPS = 5;          // top-N chains shown as buttons; rest collapse into "More"
@@ -70,6 +79,8 @@ interface EmpxPortfolioPanelProps {
   onCopyAddress?: () => void;
   /** Optional refresh callback. */
   onRefresh?: () => void;
+  /** Starts a trade from a holding; adds Swap and Move to each row. */
+  onAssetAction?: (asset: PortfolioAsset, action: AssetAction) => void;
 }
 
 type SortKey = "value" | "change24h" | "change7d" | "allocation";
@@ -93,6 +104,7 @@ export default function EmpxPortfolioPanel({
   walletAddress,
   onCopyAddress,
   onRefresh,
+  onAssetAction,
 }: EmpxPortfolioPanelProps) {
   const isMobile = useIsMobile();
   const [sortBy, setSortBy] = useState<SortKey>("value");
@@ -465,9 +477,7 @@ export default function EmpxPortfolioPanel({
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: isMobile
-                  ? "minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 1.1fr)"
-                  : "minmax(0, 1.5fr) minmax(80px, 0.6fr) minmax(0, 0.9fr) minmax(0, 0.9fr) minmax(0, 1.1fr)",
+                gridTemplateColumns: assetGrid(isMobile, Boolean(onAssetAction)),
                 gap: isMobile ? 10 : 14,
                 padding: isMobile ? "9px 12px" : "10px 16px",
                 borderBottom: "1px solid rgba(255,255,255,0.06)",
@@ -484,9 +494,10 @@ export default function EmpxPortfolioPanel({
               <SortHeader label="24h" active={sortBy === "change24h"} dir={sortDir} onClick={() => toggleSort("change24h")} align="right" />
               {!isMobile && <SortHeader label="7d" active={sortBy === "change7d"} dir={sortDir} onClick={() => toggleSort("change7d")} align="right" />}
               <SortHeader label="Value" active={sortBy === "value"} dir={sortDir} onClick={() => toggleSort("value")} align="right" />
+              {!isMobile && onAssetAction && <span aria-hidden />}
             </div>
             {g.list.map((a, i) => (
-              <AssetRow key={`${a.chainName}-${a.ticker}-${i}`} asset={a} last={i === g.list.length - 1} hideChain={groupBy === "chain"} isMobile={isMobile} />
+              <AssetRow key={`${a.chainName}-${a.ticker}-${i}`} asset={a} last={i === g.list.length - 1} hideChain={groupBy === "chain"} isMobile={isMobile} onAction={onAssetAction} />
             ))}
           </Card>
         </div>
@@ -665,7 +676,13 @@ function SortHeader({
   );
 }
 
-function AssetRow({ asset, last, hideChain, isMobile }: { asset: PortfolioAsset; last: boolean; hideChain: boolean; isMobile?: boolean }) {
+function AssetRow({ asset, last, hideChain, isMobile, onAction }: { asset: PortfolioAsset; last: boolean; hideChain: boolean; isMobile?: boolean; onAction?: (asset: PortfolioAsset, action: AssetAction) => void }) {
+  const actions = onAction && (
+    <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", marginTop: isMobile ? 8 : 0 }}>
+      <RowAction label="Swap" aria={`Swap ${asset.ticker} on ${asset.chainName}`} onClick={() => onAction(asset, "swap")} />
+      <RowAction label="Move" aria={`Move ${asset.ticker} from ${asset.chainName}`} onClick={() => onAction(asset, "move")} />
+    </div>
+  );
   const change24hColor = ChangeColor(asset.change24h);
   const sparkColor =
     asset.change24h === undefined
@@ -677,9 +694,7 @@ function AssetRow({ asset, last, hideChain, isMobile }: { asset: PortfolioAsset;
     <div
       style={{
         display: "grid",
-        gridTemplateColumns: isMobile
-          ? "minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 1.1fr)"
-          : "minmax(0, 1.5fr) minmax(80px, 0.6fr) minmax(0, 0.9fr) minmax(0, 0.9fr) minmax(0, 1.1fr)",
+        gridTemplateColumns: assetGrid(isMobile, Boolean(onAction)),
         alignItems: "center",
         gap: isMobile ? 10 : 14,
         padding: isMobile ? "12px" : "14px 16px",
@@ -821,8 +836,28 @@ function AssetRow({ asset, last, hideChain, isMobile }: { asset: PortfolioAsset;
             <span style={{ color: "rgba(255,255,255,0.30)" }}> · {asset.allocation.toFixed(1)}%</span>
           )}
         </p>
+        {isMobile && actions}
       </div>
+      {!isMobile && actions}
     </div>
+  );
+}
+
+/** Small caps row button, in the quote row's Refresh style. */
+function RowAction({ label, aria, onClick }: { label: string; aria: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={aria}
+      onClick={onClick}
+      style={{
+        padding: "6px 10px", borderRadius: 3, background: "transparent", border: `1px solid ${wk.border}`,
+        color: wk.t2, fontFamily: "Inter, sans-serif", fontSize: 9.5, fontWeight: 600,
+        letterSpacing: "0.1em", textTransform: "uppercase", cursor: "pointer", whiteSpace: "nowrap",
+      }}
+    >
+      {label}
+    </button>
   );
 }
 

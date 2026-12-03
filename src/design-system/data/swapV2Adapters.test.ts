@@ -11,7 +11,9 @@ import {
   getSwapQuoteFreshness,
   getSwapRouteLabel,
   normalizeSdkPreparedRoute,
+  pickToken,
   toSwapHookToken,
+  type SwapHookToken,
 } from "./swapV2Adapters";
 import { getV2Chain } from "./v2ChainView";
 import { getTokensForChain } from "./v2TokenView";
@@ -268,15 +270,40 @@ describe("swapV2Adapters", () => {
       expect.objectContaining({ pct: 60, via: "UniswapV3" }),
       expect.objectContaining({ pct: 40, via: "Unknown venue" }),
     ]);
-    expect(getSwapRouteLabel(route)).toBe("Split swap · SDK");
+    expect(getSwapRouteLabel(route)).toBe("Split route");
   });
 
   it("labels SDK and local single routes distinctly", () => {
     expect(getSwapRouteLabel({ source: "sdk", routing: "single" } as never)).toBe(
-      "Single route · SDK",
+      "Best route",
     );
     expect(getSwapRouteLabel({ source: "local", routing: "single" } as never)).toBe(
-      "No-split fallback · Local router",
+      "Backup route",
     );
+  });
+});
+
+describe("pickToken", () => {
+  const tok = (ticker: string, address: string, isNative = false) =>
+    ({ ticker, name: ticker, address, decimal: 18, decimals: 18, chainName: "Arbitrum", chainId: 42161, isNative }) as SwapHookToken;
+  const pepeA = tok("PEPE", "0x25d887ce7a35172c62febfd67a1856f20faebb00");
+  const pepeB = tok("PEPE", "0x35e050d3c0ec2d29d269a8ecea763a183bdf9a9d");
+  const pepeC = tok("PEPE", "0x77e0b2d9aaaaaaaaaaaaaaaaaaaaaaaaaaaab2d9");
+  const eth = tok("ETH", EMPTY_SWAP_TOKEN_ADDRESS, true);
+  const weth = tok("WETH", "0x82af49447d8a07e3bd95bd0d56f35241523fbab1");
+  const usdc = tok("USDC", "0xaf88d065e77c8cc2239327c5edb3a432268e5831");
+
+  it("picks the exact token clicked, not the first with its ticker", () => {
+    expect(pickToken([pepeA, pepeB, pepeC], { ticker: "PEPE", address: pepeC.address })).toBe(pepeC);
+  });
+  it("picks native tokens by isNative", () => {
+    expect(pickToken([weth, eth], { ticker: "ETH", isNative: true })).toBe(eth);
+  });
+  it("matches addresses case-insensitively", () => {
+    expect(pickToken([usdc], { ticker: "USDC", address: usdc.address.toUpperCase().replace("0X", "0x") })).toBe(usdc);
+  });
+  it("falls back to the ticker only when it is unique and the pick has no address", () => {
+    expect(pickToken([usdc, pepeA], { ticker: "USDC" })).toBe(usdc);
+    expect(pickToken([pepeA, pepeB], { ticker: "PEPE" })).toBeNull();
   });
 });
