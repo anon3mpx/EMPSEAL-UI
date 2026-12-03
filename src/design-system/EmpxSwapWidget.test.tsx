@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import EmpxSwapWidget from "./EmpxSwapWidget";
 
@@ -36,7 +36,7 @@ describe("EmpxSwapWidget", () => {
     render(
       <EmpxSwapWidget
         {...baseProps}
-        routeLabel="Split swap · SDK"
+        routeLabel="Split route"
         splitBranches={[
           { via: "UniswapV3", pct: 60 },
           { via: "Camelot", pct: 40 },
@@ -44,21 +44,21 @@ describe("EmpxSwapWidget", () => {
       />,
     );
 
-    expect(screen.getByText("Split swap · SDK")).toBeInTheDocument();
+    expect(screen.getByText("Split route")).toBeInTheDocument();
     expect(screen.getByText("UniswapV3")).toBeInTheDocument();
     expect(screen.getByText("60%")).toBeInTheDocument();
   });
 
-  it("shows a local no-split fallback label", () => {
+  it("shows the backup route label", () => {
     render(
       <EmpxSwapWidget
         {...baseProps}
-        routeLabel="No-split fallback · Local router"
+        routeLabel="Backup route"
       />,
     );
 
     expect(
-      screen.getByText("No-split fallback · Local router"),
+      screen.getByText("Backup route"),
     ).toBeInTheDocument();
   });
 
@@ -104,5 +104,67 @@ describe("EmpxSwapWidget", () => {
     expect(screen.getByText(/quote fresh · 60s/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /refresh/i })).toBeDisabled();
     expect(screen.getByText("Optimizing for a split route…")).toBeInTheDocument();
+  });
+
+  describe("compact layout", () => {
+    it("puts each token control on the same row as its amount", () => {
+      render(<EmpxSwapWidget {...baseProps} layout="compact" onSelectFromToken={vi.fn()} onSelectToToken={vi.fn()} />);
+      const payRow = screen.getByLabelText("Amount to pay").closest("[data-row='pay']")!;
+      expect(within(payRow as HTMLElement).getByRole("button", { name: /select from token/i })).toBeInTheDocument();
+    });
+
+    it("shows one total cost stat instead of the fee and impact pair", () => {
+      render(<EmpxSwapWidget {...baseProps} layout="compact" onSelectFromToken={vi.fn()} onSelectToToken={vi.fn()} totalCostUsd={24.31} protocolFeeBps={15} priceImpactBps={157} />);
+      expect(screen.getByText("Total cost")).toBeInTheDocument();
+      expect(screen.getByText("$24.31")).toBeInTheDocument();
+      expect(screen.getByText("15 bps fee · 1.57% impact")).toBeInTheDocument();
+      expect(screen.queryByText("Protocol fee")).toBeNull();
+    });
+
+    it("keeps route detail and the impact meter one tap away", () => {
+      render(<EmpxSwapWidget {...baseProps} layout="compact" onSelectFromToken={vi.fn()} onSelectToToken={vi.fn()} routeLabel="UniswapV3 · 1 hop" priceImpactBps={157} />);
+      expect(screen.queryByText("Moderate")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: /route/i }));
+      expect(screen.getByText("Moderate")).toBeInTheDocument();
+    });
+
+    it("calls onOpenRoute instead of expanding when given", () => {
+      const onOpenRoute = vi.fn();
+      render(<EmpxSwapWidget {...baseProps} layout="compact" onSelectFromToken={vi.fn()} onSelectToToken={vi.fn()} routeLabel="UniswapV3 · 1 hop" priceImpactBps={157} onOpenRoute={onOpenRoute} />);
+      fireEvent.click(screen.getByRole("button", { name: /route/i }));
+      expect(onOpenRoute).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText("Moderate")).toBeNull();
+    });
+
+    it("opens slippage as an overlay that does not move the amount", () => {
+      render(<EmpxSwapWidget {...baseProps} layout="compact" onSelectFromToken={vi.fn()} onSelectToToken={vi.fn()} onSlippageChange={vi.fn()} slippageMode="auto" autoSlippageBps={50} />);
+      fireEvent.click(screen.getByRole("button", { name: /trade settings/i }));
+      expect(screen.getByRole("dialog", { name: /slippage/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Auto" })).toHaveAttribute("aria-pressed", "true");
+    });
+
+    it("closes the slippage overlay on Escape", () => {
+      render(<EmpxSwapWidget {...baseProps} layout="compact" onSelectFromToken={vi.fn()} onSelectToToken={vi.fn()} onSlippageChange={vi.fn()} slippageMode="auto" autoSlippageBps={50} />);
+      fireEvent.click(screen.getByRole("button", { name: /trade settings/i }));
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(screen.queryByRole("dialog", { name: /slippage/i })).toBeNull();
+    });
+
+    it("warns in plain text when custom slippage is above 3%", () => {
+      render(<EmpxSwapWidget {...baseProps} layout="compact" onSelectFromToken={vi.fn()} onSelectToToken={vi.fn()} onSlippageChange={vi.fn()} slippageMode="custom" slippageBps={500} />);
+      fireEvent.click(screen.getByRole("button", { name: /trade settings/i }));
+      expect(screen.getByText("High slippage can cost you more than the price impact.")).toBeInTheDocument();
+    });
+  });
+
+  it("shows the fee in dollars without a pair-type code", () => {
+    render(<EmpxSwapWidget {...baseProps} onSelectFromToken={vi.fn()} onSelectToToken={vi.fn()} protocolFeeBps={28} protocolFeeUSD={4.5} pairType="V/S" />);
+    expect(screen.getByText("$4.50")).toBeInTheDocument();
+    expect(screen.queryByText(/V \/ S/)).toBeNull();
+  });
+
+  it("renders the standard layout unchanged when layout is omitted", () => {
+    render(<EmpxSwapWidget {...baseProps} onSelectFromToken={vi.fn()} onSelectToToken={vi.fn()} protocolFeeBps={15} />);
+    expect(screen.getByText("Protocol fee")).toBeInTheDocument();
   });
 });

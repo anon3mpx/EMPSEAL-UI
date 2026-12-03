@@ -116,6 +116,8 @@ async function assertSignerContext({ signer, address, chainId }) {
  *   "auto" follows preparedRoute.source: SDK calldata for SDK routes and the
  *   supplied contract API for local fallback routes.
  * @param {() => void} [input.onSwapSubmitted]     - called after a successful swap
+ * @param {{ error: (msg: string) => void, success: (msg: string) => void }} [input.notify]
+ *   Where errors and successes are reported; defaults to toasts.
  */
 export function useSwapExecution({
   chainId,
@@ -131,6 +133,9 @@ export function useSwapExecution({
   swapContractApi,
   executionMode = SWAP_EXECUTION_MODE.SDK,
   onSwapSubmitted,
+  // { error(msg), success(msg) } — pages that show state on the button and in
+  // their own success modal pass no-ops; the embed keeps the default toasts.
+  notify = toast,
 }) {
   // ─── State machine ─────────────────────────────────────────────────────────
   const [swapStatus, setSwapStatus] = useState("IDLE");
@@ -317,7 +322,7 @@ export function useSwapExecution({
   // ─── confirmSwap: actual swap submission ──────────────────────────────────
   const confirmSwap = async () => {
     if (amountIn !== debouncedAmountIn || isRefreshingQuote) {
-      toast.error("Refreshing quote. Please wait.");
+      notify.error("Refreshing quote. Please wait.");
       return null;
     }
 
@@ -333,7 +338,7 @@ export function useSwapExecution({
       setSwapStatus("ERROR");
       setSwapSuccess(false);
       setExecutionError(EXPIRED_QUOTE_MESSAGE);
-      toast.error(EXPIRED_QUOTE_MESSAGE);
+      notify.error(EXPIRED_QUOTE_MESSAGE);
       return null;
     }
 
@@ -371,13 +376,13 @@ export function useSwapExecution({
       setSwapStatus("SWAPPED");
       setSwapSuccess(true);
       setExecutionError(null);
-      toast.success("Transaction Successful");
+      notify.success("Transaction Successful");
       onSwapSubmitted?.();
     } catch (error) {
       const message = getSwapExecutionErrorMessage(error);
       setSwapStatus("ERROR");
       setExecutionError(message);
-      toast.error(message);
+      notify.error(message);
       console.error("Swap failed (SDK)", error);
       setSwapSuccess(false);
     }
@@ -410,7 +415,7 @@ export function useSwapExecution({
       if (approved) {
         setNeedsApproval(false);
         setSwapStatus("APPROVED");
-        toast.success("Token approved!");
+        notify.success("Token approved!");
         setSwapStatus("WAITING_FOR_CONFIRMATION");
         await confirmSwap();
       }
@@ -419,7 +424,7 @@ export function useSwapExecution({
       console.error("Approval failed:", error);
       const message = getSwapExecutionErrorMessage(error, { phase: "approval" });
       setExecutionError(message);
-      toast.error(message);
+      notify.error(message);
     }
   };
 

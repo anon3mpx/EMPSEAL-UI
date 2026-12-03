@@ -32,7 +32,7 @@ import {
   ChainPicker,
   DappFooter,
   DappNavbar,
-  NetworkSelector,
+  ConnectedNetworkSelector,
   Pill,
   PrimaryButton,
   Tabs,
@@ -167,11 +167,7 @@ export default function WidgetPage() {
         activeHref="/widget-v2"
         controls={
           <>
-            <NetworkSelector
-              name={chain.name}
-              color={chain.color}
-              logo={<ChainLogo chainId={chain.chainId} symbol={chain.name.slice(0, 3).toUpperCase()} bg={chain.color} size={14} />}
-              onClick={() => setChainPickerOpen(true)} />
+            <ConnectedNetworkSelector walletState={walletState} onClick={() => setChainPickerOpen(true)} />
             <WalletButton
               connected={walletState.status === "connected"}
               address={walletState.status === "connected" ? walletState.address : undefined}

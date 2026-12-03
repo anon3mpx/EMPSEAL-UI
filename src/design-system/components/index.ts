@@ -62,6 +62,7 @@ export { default as Modal } from "./Modal";
 // Pickers
 export { default as TokenPicker } from "./TokenPicker";
 export type { PickerToken } from "./TokenPicker";
+export { default as RouteSheet } from "./RouteSheet";
 export { default as ChainPicker } from "./ChainPicker";
 export type { PickerChain } from "./ChainPicker";
 
@@ -93,6 +94,7 @@ export type { NavLink } from "./DappNavbar";
 export { default as DappFooter } from "./DappFooter";
 export { default as WalletButton } from "./WalletButton";
 export { default as NetworkSelector } from "./NetworkSelector";
+export { default as ConnectedNetworkSelector } from "./ConnectedNetworkSelector";
 
 // Backwards-compat aliases
 export { default as TokenButton } from "./TokenSwitcher";

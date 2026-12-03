@@ -10,7 +10,8 @@ import type { CheckedSubstitute, TwoHopInfo } from "./useV2Quote";
 import { formatUnitsShort, railDisplayName } from "./widgetView";
 
 export interface V2OffersFooterProps {
-  gasTopUp?: { offer: WireOffer; reason: string; enabled: boolean; chain: string; onToggle: () => void };
+  /** `noGasLine`: set when the destination wallet is known to hold no native token, so the top-up starts on and says why. */
+  gasTopUp?: { offer: WireOffer; reason: string; enabled: boolean; chain: string; onToggle: () => void; noGasLine?: string };
   substitutes: CheckedSubstitute[];
   twoHop: TwoHopInfo | null;
   selectedPlanId: string | null;
@@ -45,7 +46,7 @@ export default function V2OffersFooter(props: V2OffersFooterProps) {
             Add ~{formatUnitsShort(props.gasTopUp.offer.journey.expectedOutput)} {ticker(props.gasTopUp.offer.journey.expectedOutput.asset)} gas on {props.gasTopUp.chain} for {formatUnitsShort(props.gasTopUp.offer.journey.input)} {ticker(props.gasTopUp.offer.journey.input.asset)}
           </label>
           {/* the server's reason is technical (atomic units); the user only needs why and what kind of transfer it is */}
-          <p style={{ margin: 0, fontSize: 11, color: wk.t2 }}>Your wallet has almost no gas on {props.gasTopUp.chain}. Sent separately via Gas.zip; arrival is estimated.</p>
+          <p style={{ margin: 0, fontSize: 11, color: wk.t2 }}>{props.gasTopUp.noGasLine ?? `Your wallet has almost no gas on ${props.gasTopUp.chain}.`} Sent separately via Gas.zip; arrival is estimated.</p>
           {props.gasTopUp.offer.journey.assessment && props.gasTopUp.offer.journey.assessment.status !== "acceptable" && (
             <p style={{ margin: 0, fontSize: 11, color: wk.warn }}>{props.gasTopUp.offer.journey.assessment.label}. Leaving it on accepts this.</p>
           )}

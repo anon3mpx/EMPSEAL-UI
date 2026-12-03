@@ -26,6 +26,7 @@ import { feeAmountsOf, useV2BasketPreview } from "./useV2BasketPreview";
 import { feeUsd, formatEta, formatUnitsShort } from "./widgetView";
 import { openBaskets } from "./journeyStore";
 import BasketV2Progress from "./BasketV2Progress";
+import { parseGatherLink } from "../../../design-system/data/gatherCandidates";
 
 type Mode = BasketMode;
 type Target = { side: "input" | "output"; id: string };
@@ -50,10 +51,16 @@ export default function MultiV2Flow() {
   const isMobile = useIsMobile();
   /** Destination asset per leg id, from the request that planned the basket on screen (LegView does not carry it). */
   const [plannedTo, setPlannedTo] = useState<Record<string, string>>({});
-  const [mode, setMode] = useState<Mode>("multi-to-one");
+  // Portfolio's Gather link: start in Sweep wallet with its target, and preselect its balances after the first scan.
+  const [gatherLink] = useState(() => parseGatherLink(window.location.search));
+  const linkedSelect = useRef(gatherLink?.select.length ? new Set(gatherLink.select) : null);
+  const linkedTarget = gatherLink?.target && v2Tokens(gatherLink.target.chainId).find((t) => t.address?.toLowerCase() === gatherLink.target!.address);
+  const [mode, setMode] = useState<Mode>(gatherLink ? "wallet-liquidator" : "multi-to-one");
   const [inputs, setInputs] = useState<Array<BasketUiInput & { id: string }>>([{ id: "in-0", chainId: 8453, ticker: "ETH", amount: "" }]);
   const [outputs, setOutputs] = useState<Array<V2BasketUiOutput & { id: string }>>([
-    { id: "out-0", chainId: 42161, ticker: "USDC", allocationBps: 10000 },
+    linkedTarget
+      ? { id: "out-0", chainId: linkedTarget.chainId, ticker: linkedTarget.ticker, token: linkedTarget.address, allocationBps: 10000 }
+      : { id: "out-0", chainId: 42161, ticker: "USDC", allocationBps: 10000 },
   ]);
   const [slippageBps, setSlippageBps] = useState(50);
   const [chainTarget, setChainTarget] = useState<Target | null>(null);
@@ -67,7 +74,10 @@ export default function MultiV2Flow() {
   const [scanRequest, setScanRequest] = useState<V2WalletScanRequest | null>(null);
   const scanController = useRef(new AbortController());
   const evmChains = v2Chains().filter(c => c.kind === "EVM");
-  const [scanChains, setScanChains] = useState<number[]>(evmChains.slice(0, 10).map(c => c.id));
+  const [scanChains, setScanChains] = useState<number[]>(() => {
+    const linked = (gatherLink?.select ?? []).map((id) => Number(/^eip155:(\d+)\//.exec(id)?.[1])).filter((id) => evmChains.some((c) => c.id === id));
+    return [...new Set([...linked, ...evmChains.map(c => c.id)])].slice(0, 10);
+  });
   useEffect(() => {
     scanController.current.abort();
     scanController.current = new AbortController();
@@ -92,7 +102,11 @@ export default function MultiV2Flow() {
       const mapped = mapV2WalletScan(await client.scanWallet(request, controller.signal));
       if (controller.signal.aborted) return;
       setScanRequest(request); setScanAssets(mapped.assets);
-      setSelected(mapped.assets.filter(a => !a.dust && a.usd !== null).map(a => a.id));
+      const linked = linkedSelect.current;
+      linkedSelect.current = null;
+      setSelected(linked
+        ? mapped.assets.filter(a => linked.has(a.id.toLowerCase())).map(a => a.id)
+        : mapped.assets.filter(a => !a.dust && a.usd !== null).map(a => a.id));
       setScanMessages([...mapped.errors.map(e => `Chain ${e.chainId}: ${e.error}`), ...mapped.unreadable.map(a => `${a}: unreadable`)]);
     } catch (e) {
       if (!controller.signal.aborted) setFormError(e instanceof Error ? e.message : String(e));

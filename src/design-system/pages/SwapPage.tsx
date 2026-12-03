@@ -10,7 +10,7 @@
 // Wallet connection wired through useWalletConnection() — bridges wagmi v2
 // with the design-system WalletModal / WalletButton components.
 
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   AccountModal,
   ChainLogo,
@@ -18,9 +18,10 @@ import {
   ConfirmTradeModal,
   DappFooter,
   DappNavbar,
-  NetworkSelector,
+  ConnectedNetworkSelector,
   Toaster,
   TokenLogo,
+  RouteSheet,
   TokenPicker,
   TradeSuccessModal,
   WalletButton,
@@ -42,6 +43,13 @@ import { classifyPair, modeAFeeBps } from "../data/empxRegistry";
 
 import { resolveSwapPageChain } from "../data/swapPageChainState";
 import { calculatePriceImpactBps } from "../data/tradeMetrics";
+import { formatDisplayAmount } from "../data/displayNumber";
+import { autoSlippageBps } from "../data/autoSlippage";
+import { swapCta } from "../data/swapCta";
+import { tokenKeyOf } from "../data/tokenTrust";
+import { readAcknowledgedTokens, readRecentTokens, rememberAcknowledgedToken, rememberRecentToken } from "../data/recentTokens";
+import { RouteDiagram, type SlippageMode } from "../swapWidget";
+import { preloadTopLogos } from "../data/logoPreload";
 import { SUPPORTED_CHAINS } from "../../config/chains";
 import { useSwapBalances } from "../../hooks/swap/useSwapBalances";
 import { useSwapExecution } from "../../hooks/swap/useSwapExecution";
@@ -62,13 +70,17 @@ import {
   getSwapQuoteFreshness,
   getSwapRouteLabel,
   normalizeSdkPreparedRoute,
+  pickToken,
   toSwapHookToken,
   type PreparedSwapRoute,
   type SwapHookToken,
 } from "../data/swapV2Adapters";
 
 import EmpxSwapWidget, { type SwapNotice } from "../EmpxSwapWidget";
-import { WidgetKitKeyframes } from "../widgetKit";
+import { ImpactMeter, WidgetKitKeyframes } from "../widgetKit";
+import InFlightNav from "../../features/cross/v2/InFlightNav";
+import { useSwapReviewPreview } from "../../hooks/swap/useSwapReviewPreview";
+import { parseSwapPrefill } from "../data/tradePrefill";
 
 const SWAP_CHAINS: PickerChain[] = V2_AGGREGATOR_CHAINS.map((c) => ({
   id: c.id,
@@ -120,13 +132,28 @@ export default function SwapPage() {
   const [showChainPicker, setShowChainPicker] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [showTokenPicker, setShowTokenPicker] = useState<"from" | "to" | null>(null);
+  const [showRouteSheet, setShowRouteSheet] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [executionError, setExecutionError] = useState<string | null>(null);
+  const swapNotify = useMemo(() => ({ error: (msg: string) => setExecutionError(msg), success: () => {} }), []);
 
   // Active chain — driven by wallet connection, defaults to Arbitrum
   const defaultChain = SWAP_CHAINS[0]; // Arbitrum (42161) — first in V2_AGGREGATOR_CHAINS
-  const [selectedChainId, setSelectedChainId] = useState(defaultChain.id);
+  // A Portfolio "Swap" link (`?chain=&from=&to=&amount=`) is applied once, when its chain is active; then the page is the user's.
+  const prefillSearch = useRef<string | null>(window.location.search || null);
+  const prefillChainId = useMemo(() => {
+    const id = prefillSearch.current ? parseSwapPrefill(prefillSearch.current, []).chainId : undefined;
+    return id != null && SWAP_CHAINS.some((c) => c.id === id) ? id : undefined;
+  }, []);
+  const [selectedChainId, setSelectedChainId] = useState(prefillChainId ?? defaultChain.id);
+  const prefillSwitchAsked = useRef(false);
+  const prefillAppliedOn = useRef<number | null>(null);
+  useEffect(() => {
+    if (prefillChainId == null || prefillSwitchAsked.current || walletState.status !== "connected") return;
+    prefillSwitchAsked.current = true;
+    if (walletState.chain?.id !== prefillChainId) switchChain({ chainId: prefillChainId });
+  }, [prefillChainId, walletState, switchChain]);
   const activeChain = resolveSwapPageChain({
     walletState,
     selectedChainId,
@@ -137,7 +164,8 @@ export default function SwapPage() {
   const activeChainConfig = SUPPORTED_CHAINS[activeChain.id];
 
   // Trade settings
-  const [slippageBps, setSlippageBps] = useState(50);
+  const [customSlippageBps, setSlippageBps] = useState(50);
+  const [slippageMode, setSlippageMode] = useState<SlippageMode>("auto");
 
   // Swap state — tokens sourced from shared V2 registry.
   const tokensForChain: SwapHookToken[] = useMemo(() => {
@@ -145,6 +173,24 @@ export default function SwapPage() {
     return configs.map((token) => toSwapHookToken(token, activeV2Chain));
   }, [activeChain.id, activeV2Chain]);
   const [fromToken, setFromToken] = useState<SwapHookToken | null>(null);
+  // Picker rows: the chain's list with the wallet's balances merged in.
+  const pickerTokens: SwapHookToken[] = useMemo(() => {
+    const held = new Map(accountSnapshot.tokens
+      .filter((b) => b.chainId === activeChain.id)
+      .map((b) => [b.isNative ? "native" : (b.address ?? "").toLowerCase(), b]));
+    return tokensForChain.map((t) => {
+      const b = held.get(tokenKeyOf(t));
+      return b ? { ...t, balance: b.balance, balanceUSD: b.balanceUSD } : t;
+    });
+  }, [accountSnapshot.tokens, activeChain.id, tokensForChain]);
+  const [recentVersion, setRecentVersion] = useState(0);
+  const recentPickerTokens = useMemo(() => {
+    const byKey = new Map(pickerTokens.map((t) => [tokenKeyOf(t), t]));
+    return readRecentTokens(activeChain.id).map((k) => byKey.get(k)).filter((t): t is SwapHookToken => !!t);
+    // recentVersion re-reads storage after a pick
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeChain.id, pickerTokens, recentVersion]);
+  const [acknowledgedTokens, setAcknowledgedTokens] = useState(readAcknowledgedTokens);
   const [toToken,   setToToken]   = useState<SwapHookToken | null>(null);
   const [fromAmount, setFromAmount] = useState("1");
   const deferredFromAmount = useDeferredValue(fromAmount);
@@ -152,9 +198,17 @@ export default function SwapPage() {
   // Reset tokens when chain changes
   useEffect(() => {
     const toks = tokensForChain;
-    setFromToken(toks[0] ?? null);
-    setToToken(toks[1] ?? null);
-    setFromAmount("1");
+    // Idempotent (StrictMode runs this twice): the link keeps applying on the chain it first applied to, and is dropped once the chain changes.
+    if (prefillAppliedOn.current != null && prefillAppliedOn.current !== activeChain.id) prefillSearch.current = null;
+    const pending = prefillSearch.current;
+    const p = pending ? parseSwapPrefill(pending, toks) : {};
+    const applies = pending != null && (p.chainId == null || p.chainId === activeChain.id);
+    if (applies) prefillAppliedOn.current = activeChain.id;
+    const from = (applies && p.from) || toks[0] || null;
+    const to = (applies && p.to && p.to !== from ? p.to : null) ?? toks.find((t) => t !== from) ?? null;
+    setFromToken(from);
+    setToToken(to);
+    setFromAmount((applies && p.amount) || "1");
   }, [activeChain.id, tokensForChain]);
 
   const connectedAddress = walletState.status === "connected" ? walletState.address : undefined;
@@ -183,6 +237,9 @@ export default function SwapPage() {
 
   const pairType = fromToken && toToken ? classifyPair(fromToken.ticker, toToken.ticker) : "V/V";
   const feeBps = modeAFeeBps(pairType);
+  const autoSlippage = autoSlippageBps(pairType);
+  // Auto follows the pair; execution, review and min-received all use this value.
+  const slippageBps = slippageMode === "auto" ? autoSlippage : customSlippageBps;
 
   const {
     data: quoteData,
@@ -215,6 +272,7 @@ export default function SwapPage() {
     : toToken?.address;
   const fromTokenPriceUSD = useUnifiedPrice(activeChain.id, fromToken?.ticker, fromPriceAddress);
   const toTokenPriceUSD = useUnifiedPrice(activeChain.id, toToken?.ticker, toPriceAddress);
+  const nativePriceUSD = useUnifiedPrice(activeChain.id, nativeTicker, activeChainConfig?.wethAddress);
   const fromUSDValue = calculateUSDValue(fromAmount, fromTokenPriceUSD);
   const protocolFeeUSD = null;
   const preparedRoute: PreparedSwapRoute | null = useMemo(() => {
@@ -275,6 +333,8 @@ export default function SwapPage() {
     [fromAmount, isDirectRoute, preparedRoute, quoteData, toToken?.decimal],
   );
   const toUSDValue = calculateUSDValue(toAmount, toTokenPriceUSD);
+  const toAmountDisplay = toAmount ? formatDisplayAmount(toAmount) : toAmount;
+  const totalCostUsd = fromUSDValue != null && toUSDValue != null ? Math.max(0, fromUSDValue - toUSDValue) : null;
   const priceImpactBps = calculatePriceImpactBps(fromUSDValue, toUSDValue);
   const minimumReceived = useMemo(
     () => formatSwapQuoteOutput(
@@ -341,9 +401,36 @@ export default function SwapPage() {
       setShowSuccess(true);
       setExecutionError(null);
     },
+    // No toasts on this page: errors land in the notice line and the review
+    // modal's warning, success in TradeSuccessModal.
+    notify: swapNotify,
   });
   const isExecuting = ["APPROVING", "WAITING_FOR_CONFIRMATION", "SWAPPING"].includes(swapStatus);
-  const canOpenConfirm = !!preparedRoute && !!quoteTradeInfo && Number(fromAmount) > 0;
+  const reviewPreview = useSwapReviewPreview({
+    open: showConfirm && !isExecuting,
+    chainId: activeChain.id,
+    account: connectedAddress,
+    preparedRoute,
+    needsApproval: Boolean(needsApproval),
+    fromTicker: fromToken?.ticker ?? "",
+    fromAmount,
+    toTicker: toToken?.ticker ?? "",
+    expected: toAmountDisplay,
+    minimum: minimumReceived || undefined,
+    nativeUsd: nativePriceUSD,
+  });
+  const hasQuote = !!preparedRoute && !!quoteTradeInfo;
+  const canOpenConfirm = hasQuote && Number(fromAmount) > 0;
+  const cta = swapCta({
+    walletConnected: walletState.status === "connected",
+    amountEntered: Number(fromAmount.replace(/,/g, "")) > 0,
+    quoteLoading,
+    hasQuote,
+    balance: selectedFromToken?.balance,
+    amount: fromAmount,
+    fromTicker: fromToken?.ticker,
+    action: swapAction,
+  });
 
   // One status line under the quote row — replaces the old side panel's
   // quote-source pill and error text.
@@ -376,10 +463,7 @@ export default function SwapPage() {
       setShowWalletModal(true);
       return;
     }
-    if (!canOpenConfirm) {
-      toast.error(quoteLoading ? "Quote is still loading" : "No executable quote available");
-      return;
-    }
+    if (!canOpenConfirm || cta.disabled) return;
     setExecutionError(null);
     setShowConfirm(true);
   };
@@ -397,25 +481,18 @@ export default function SwapPage() {
     if (quoteTradeInfo?.quoteId) setExecutionError(null);
   }, [quoteTradeInfo?.quoteId]);
 
+  useEffect(() => {
+    preloadTopLogos(activeChain.id);
+  }, [activeChain.id]);
+
   return (
     <div style={{ minHeight: "100vh", background: "#05050c", color: "#fff", fontFamily: "Inter, sans-serif" }}>
       <DappNavbar
         activeHref="/swap-v2"
         controls={
           <>
-            <NetworkSelector
-              name={activeChain.name}
-              color={activeChain.color}
-              logo={(
-                <ChainLogo
-                  chainId={activeChain.id}
-                  symbol={activeChain.name.slice(0, 3).toUpperCase()}
-                  bg={activeChain.color}
-                  size={14}
-                />
-              )}
-              onClick={() => setShowChainPicker(true)}
-            />
+            <InFlightNav wallet={walletState.status === "connected" ? walletState.address : undefined} />
+            <ConnectedNetworkSelector walletState={walletState} onClick={() => setShowChainPicker(true)} />
             <WalletButton
               connected={walletState.status === "connected"}
               address={walletState.status === "connected" ? walletState.address : undefined}
@@ -442,6 +519,12 @@ export default function SwapPage() {
         }}
       >
         <EmpxSwapWidget
+          layout="compact"
+          totalCostUsd={totalCostUsd}
+          onOpenRoute={() => setShowRouteSheet(true)}
+          slippageMode={slippageMode}
+          autoSlippageBps={autoSlippage}
+          onSlippageModeChange={setSlippageMode}
           chain={{
             ...activeChain,
             logo: (
@@ -493,7 +576,7 @@ export default function SwapPage() {
               />
             ),
           } : null}
-          toAmount={toAmount}
+          toAmount={toAmountDisplay}
           toUsdValue={toUSDValue}
           onSelectToToken={() => setShowTokenPicker("to")}
           rate={rate}
@@ -521,13 +604,13 @@ export default function SwapPage() {
             paused: showConfirm || isExecuting,
           } : undefined}
           notice={walletState.status === "connected" ? quoteNotice : undefined}
-          swapDisabled={!canOpenConfirm || isRefreshingQuote}
-          swapLoading={quoteLoading}
+          swapDisabled={cta.disabled || isRefreshingQuote}
+          swapLoading={quoteLoading && !hasQuote}
           walletConnected={walletState.status === "connected"}
           onConnect={() => setShowWalletModal(true)}
           onSwap={onSwap}
           onFlip={flipTokens}
-          swapLabel={walletState.status === "connected" ? quoteLoading ? "Fetching quote..." : swapActionLabel : "Connect wallet"}
+          swapLabel={cta.label}
         />
       </main>
 
@@ -564,20 +647,53 @@ export default function SwapPage() {
         <TokenPicker
           open={!!showTokenPicker}
           onClose={() => setShowTokenPicker(null)}
-          tokens={tokensForChain}
-          recent={tokensForChain.slice(0, 4)}
+          tokens={pickerTokens}
+          recent={recentPickerTokens}
           chains={[{ name: activeChain.name, color: activeChain.color }]}
-          selected={(showTokenPicker === "from" ? fromToken : toToken)?.address || ""}
-          showBalances={false}
-          showBadges={false}
+          selected={(() => { const t = showTokenPicker === "from" ? fromToken : toToken; return t ? tokenKeyOf(t) : ""; })()}
+          showBalances={walletState.status === "connected"}
+          showBadges
+          acknowledged={acknowledgedTokens}
+          onAcknowledge={(key) => setAcknowledgedTokens(rememberAcknowledgedToken(key))}
           onSelect={(t) => {
-            const nextToken = tokensForChain.find((token) => token.address === t.address || token.ticker === t.ticker);
-            if (showTokenPicker === "from") setFromToken(nextToken ?? null);
-            else setToToken(nextToken ?? null);
+            // The exact row clicked: a look-alike never resolves to the first token with its ticker.
+            const nextToken = pickToken(tokensForChain, t);
+            if (!nextToken) return;
+            if (showTokenPicker === "from") setFromToken(nextToken);
+            else setToToken(nextToken);
+            rememberRecentToken(activeChain.id, tokenKeyOf(nextToken));
+            setRecentVersion((v) => v + 1);
             setShowTokenPicker(null);
           }}
         />
       )}
+
+      {/* One route until the SDK returns alternatives (gate G3); the sheet already
+          takes a list. Output and time only: cost stays in the Total cost stat. */}
+      <RouteSheet
+        open={showRouteSheet}
+        onClose={() => setShowRouteSheet(false)}
+        title="Route"
+        routes={hasQuote && toToken ? [{
+          name: routeLabel ?? "Best route",
+          mode: "A",
+          outAmount: `${toAmountDisplay} ${toToken.ticker}`,
+          eta: "~1 block",
+          isActive: true,
+        }] : []}
+        detail={(
+          <>
+            <RouteDiagram
+              fromLogo={fromToken ? <TokenLogo ticker={fromToken.ticker} chainId={fromToken.chainId} address={fromToken.address} logoUrl={fromToken.logoUrl} isNative={fromToken.isNative} size={22} /> : undefined}
+              toLogo={toToken ? <TokenLogo ticker={toToken.ticker} chainId={toToken.chainId} address={toToken.address} logoUrl={toToken.logoUrl} isNative={toToken.isNative} size={22} /> : undefined}
+              splitBranches={splitBranches}
+              routeHops={routeHops}
+              bestRoute={bestRoute}
+            />
+            {priceImpactBps != null && <ImpactMeter bps={priceImpactBps} />}
+          </>
+        )}
+      />
 
       <ConfirmTradeModal
         open={showConfirm}
@@ -595,7 +711,7 @@ export default function SwapPage() {
         fromUsdValue={fromUSDValue ?? undefined}
         fromChainName={activeChain.name}
         toTicker={toToken?.ticker || ""}
-        toAmount={toAmount}
+        toAmount={toAmountDisplay}
         toUsdValue={toUSDValue ?? undefined}
         toChainName={activeChain.name}
         routeHops={routeHops}
@@ -619,6 +735,7 @@ export default function SwapPage() {
           void refreshQuotes();
         }}
         warning={executionError ?? undefined}
+        preview={reviewPreview}
       />
 
       <TradeSuccessModal
@@ -629,7 +746,7 @@ export default function SwapPage() {
         fromAmount={fromAmount}
         fromChainName={activeChain.name}
         toTicker={toToken?.ticker || ""}
-        toAmount={toAmount}
+        toAmount={toAmountDisplay}
         toChainName={activeChain.name}
         message={`${toToken?.ticker || "Tokens"} arrived in your wallet`}
         timeline={[

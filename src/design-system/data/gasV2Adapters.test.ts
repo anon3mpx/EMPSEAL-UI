@@ -55,6 +55,11 @@ describe("gasV2Adapters", () => {
     ]);
   });
 
+  it("uses the configured chain name over the gas.zip name", () => {
+    const [view] = normalizeGasChains([{ chain: 42161, name: "Arbitrum One", symbol: "ETH", mainnet: true, inbound: true }]);
+    expect(view.name).toBe("Arbitrum");
+  });
+
   it("filters testnets and chains that cannot accept inbound deposits", () => {
     const chains = [
       { chain: 42161, name: "Arbitrum", symbol: "ETH", mainnet: true, inbound: true },

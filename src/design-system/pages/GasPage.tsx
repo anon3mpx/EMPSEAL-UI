@@ -44,7 +44,7 @@ import {
   DappFooter,
   DappNavbar,
   FeeBreakdown,
-  NetworkSelector,
+  ConnectedNetworkSelector,
   Pill,
   PrimaryButton,
   Tabs,
@@ -95,6 +95,8 @@ import {
 } from "../../hooks/useGasBridgeAPI";
 import { useGasBridgeTx } from "../../hooks/useGasBridgeTx";
 import { useGasBridgeStore } from "../../redux/store/gasBridgeStore";
+import InFlightNav from "../../features/cross/v2/InFlightNav";
+import { parseGasTarget } from "../data/gasNudges";
 
 // ─── Constants ────────────────────────────────────────────────────────────
 
@@ -159,10 +161,12 @@ export default function GasPage() {
   const [tab, setTab] = useState<ActiveTab>("send");
 
   // Source + single destination
-  const [sourceChainId, setSourceChainId] = useState(42161); // Arbitrum default
+  // A Portfolio "Top up" link (`?to=<chainId>`) preselects the destination; the source moves off it when they would match.
+  const [linkedTo] = useState(() => parseGasTarget(window.location.search));
+  const [sourceChainId, setSourceChainId] = useState(linkedTo === 42161 ? 8453 : 42161); // Arbitrum default
   const [destination, setDestination] = useState<Destination>({
     id: "destination",
-    chainId: 8453,
+    chainId: linkedTo ?? 8453,
     usd: 10,
   });
 
@@ -449,19 +453,8 @@ export default function GasPage() {
         activeHref="/gas-v2"
         controls={
           <>
-            <NetworkSelector
-              name={sourceChain.name}
-              color={sourceChain.color}
-              logo={(
-                <ChainLogo
-                  chainId={sourceChain.id}
-                  symbol={sourceChain.name.slice(0, 3).toUpperCase()}
-                  bg={sourceChain.color}
-                  size={14}
-                />
-              )}
-              onClick={() => setChainPickerTarget({ kind: "source" })}
-            />
+            <InFlightNav wallet={walletState.status === "connected" ? walletState.address : undefined} />
+            <ConnectedNetworkSelector walletState={walletState} onClick={() => setChainPickerTarget({ kind: "source" })} />
             <WalletButton
               connected={walletState.status === "connected"}
               address={walletState.status === "connected" ? walletState.address : undefined}
@@ -499,7 +492,6 @@ export default function GasPage() {
             onChange={(value) => setTab(value as ActiveTab)}
             variant="underline"
           />
-          <Pill variant="info">Direct Gas.zip</Pill>
         </div>
 
         {tab === "send" && (

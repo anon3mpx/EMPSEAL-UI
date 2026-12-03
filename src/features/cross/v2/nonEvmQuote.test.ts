@@ -25,7 +25,7 @@ vi.mock("./useV2TwoHopFlow", () => ({ useV2TwoHopFlow: () => ({}) }));
 vi.mock("./CrossV2ExecutionPanel", () => ({ default: () => null }));
 vi.mock("./CrossV2JourneyPanel", () => ({ default: () => null }));
 vi.mock("./V2OffersFooter", () => ({ default: () => null }));
-vi.mock("wagmi", () => ({ useBalance: () => ({}) }));
+vi.mock("wagmi", () => ({ useBalance: () => ({}), usePublicClient: () => undefined }));
 vi.mock("../../../design-system/hooks/useWalletConnection", () => ({
   useWalletConnection: () => ({
     walletState: { status: "connected", address: wallet, chain: { id: 8453, name: "Base", color: "#0052ff" } },
@@ -70,7 +70,7 @@ vi.mock("../../../design-system/components", () => {
     AccountModal: empty,
     WalletModal: empty,
     WalletButton: empty,
-    NetworkSelector: empty,
+    NetworkSelector: empty, RouteSheet: empty,
     ChainLogo: empty,
     TokenLogo: empty,
     Toaster: empty,

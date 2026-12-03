@@ -10,6 +10,7 @@
 import { CHAIN_TOKENS } from "../../config/tokens";
 import { NON_EVM_CHAIN_IDS } from "../../lib/wallet/chainKind";
 import { getTokenAddress } from "./logoRegistry";
+import { classifyTokens, type TokenTrust } from "./tokenTrust";
 
 export interface V2TokenConfig {
   chainId: number;
@@ -21,6 +22,10 @@ export interface V2TokenConfig {
   isNative?: boolean;
   badge?: "VERIFIED" | "TRENDING" | "WARNING";
   logoUrl?: string;
+  /** Picker trust label (classifyTokens over the chain's list). */
+  trust?: TokenTrust;
+  /** List rank from the token config (lower is more traded). */
+  rank?: number;
 }
 
 interface TokenJsonEntry {
@@ -32,6 +37,8 @@ interface TokenJsonEntry {
   decimals?: number | string;
   type?: string;
   featured?: boolean;
+  whitelisted?: boolean;
+  rank?: number;
   usdPrice?: number;
   image?: string;
   logoURI?: string;
@@ -216,7 +223,7 @@ export function getTokensForChain(chainId: number): V2TokenConfig[] {
     return FALLBACK_TOKENS[chainId] ?? [];
   }
 
-  return rawTokens
+  const tokens = rawTokens
     .filter((t) => t.ticker || t.symbol)
     .map((t) => {
       const isZeroAddress = t.address === "0x0000000000000000000000000000000000000000";
@@ -236,10 +243,19 @@ export function getTokensForChain(chainId: number): V2TokenConfig[] {
         address: (addr || getTokenAddress(chainId, tickerKey)) ?? undefined,
         decimals,
         isNative,
-        badge: isStable ? "VERIFIED" as const : undefined,
         logoUrl: t.image?.trim() || t.logoURI?.trim() || undefined,
+        rank: typeof t.rank === "number" ? t.rank : undefined,
+        trustInput: { stable: isStable, whitelisted: t.whitelisted === true, featured: t.featured === true },
       };
     });
+
+  // Order is unchanged (pages take their default pair from it); the picker sorts.
+  const inputs = tokens.map((t) => ({ ...t.trustInput, chainId, ticker: t.ticker, isNative: t.isNative, rank: t.rank }));
+  const trust = classifyTokens(inputs);
+  return tokens.map(({ trustInput: _ignored, ...t }, i) => {
+    const level = trust.get(inputs[i]!);
+    return { ...t, trust: level, badge: level === "verified" ? "VERIFIED" as const : undefined };
+  });
 }
 
 /** Get the native token for a chain. Returns null if unknown. */

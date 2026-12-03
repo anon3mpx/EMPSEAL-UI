@@ -1,4 +1,5 @@
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { LEGACY_REDIRECTS, legacyRedirectTarget } from "./legacyRedirects";
 
 import WidgetSwapPage from "../pages/widget/SwapEmbed";
 import WagmiProviderWrapper from "../Wagmi/WagmiProvider";
@@ -187,6 +188,11 @@ const V2Wrapper = ({ children }) => (
   </WagmiProviderWrapper>
 );
 
+function LegacyRedirect() {
+  const { pathname, search } = useLocation();
+  return <Navigate to={legacyRedirectTarget(pathname, search) ?? "/"} replace />;
+}
+
 function MyRoutes() {
   return (
     <>
@@ -233,9 +239,11 @@ function MyRoutes() {
                 </SwapWrapper>
               }
             />
-            {/* v1 app routes (/swap, /cross, /gas, /portfolio, /widget, /bridge,
-                /limit, /nft-marketplace, /item-detail, /via-bridge) removed —
-                the -v2 pages replace them; old URLs fall through to 404. */}
+            {/* v1 app routes removed; old bookmarks redirect to the -v2 page.
+                /limit, /nft-marketplace, /item-detail, /via-bridge still 404. */}
+            {Object.keys(LEGACY_REDIRECTS).map((from) => (
+              <Route key={from} path={from} element={<LegacyRedirect />} />
+            ))}
             <Route path="*" element={<NotFound />} />
           </Routes>
         </div>

@@ -58,4 +58,10 @@ describe("destination gas offer", () => {
     expect(screen.getByText("Your wallet has almost no gas on Base. Sent separately via Gas.zip; arrival is estimated.")).toBeTruthy();
     expect(screen.queryByText(/atomic native|below chain minimum/)).toBeNull();
   });
+  it("says why the top-up is on when the destination wallet has no gas at all", () => {
+    const props = { substitutes: [], twoHop: null, selectedPlanId: null, twoHopSelected: false, onPickTwoHop: vi.fn(), ticker: () => "ETH", onPick: vi.fn() };
+    const noGasLine = "Your Base wallet has no ETH for gas, so we're adding $0.50.";
+    render(<V2OffersFooter {...props} gasTopUp={{ offer: makeOffer(), reason: "", enabled: true, chain: "Base", onToggle: vi.fn(), noGasLine }} />);
+    expect(screen.getByText(`${noGasLine} Sent separately via Gas.zip; arrival is estimated.`)).toBeTruthy();
+  });
 });

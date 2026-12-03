@@ -68,6 +68,15 @@ export function assetIdOf(t: Pick<V2TokenConfig, "chainId" | "isNative" | "addre
   return isNativeToken(t) ? `eip155:${t.chainId}/slip44:${nativeCoin(t.chainId) ?? 60}` : `eip155:${t.chainId}/erc20:${t.address!.toLowerCase()}`;
 }
 
+/** A chain's token from a link key: "native", or its address (0x addresses in any case, Solana mints exactly). */
+export function tokenByKey(chainId: number | undefined, key: string | undefined): V2TokenConfig | undefined {
+  if (chainId == null || !key) return undefined;
+  const tokens = v2Tokens(chainId);
+  if (key === "native") return tokens.find(isNativeToken);
+  const hex = HEX_ADDRESS.test(key);
+  return tokens.find((t) => !isNativeToken(t) && (hex ? t.address?.toLowerCase() === key.toLowerCase() : t.address === key));
+}
+
 /** The token to preselect on a chain: the same ticker if the chain has it, else USDC, else the first token. */
 export function defaultToken(chainId: number, preferTicker?: string): V2TokenConfig | undefined {
   const tokens = v2Tokens(chainId);
