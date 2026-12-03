@@ -13,9 +13,8 @@ export default function CrossEngineToggle({ engine, onChange }: { engine: CrossE
       aria-label="Cross-chain engine"
       style={{
         position: "fixed",
-        left: "50%",
+        left: 16,
         bottom: "max(16px, env(safe-area-inset-bottom))",
-        transform: "translateX(-50%)",
         zIndex: 50,
         display: "flex",
         gap: 4,

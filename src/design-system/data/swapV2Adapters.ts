@@ -4,6 +4,7 @@ import type { RouteHop, SplitBranch } from "../components";
 import { CHAIN_ADAPTERS } from "../../config/adapters";
 import type { V2ChainConfig } from "./v2ChainView";
 import type { V2TokenConfig } from "./v2TokenView";
+import type { TokenTrust } from "./tokenTrust";
 
 export const EMPTY_SWAP_TOKEN_ADDRESS = "0x0000000000000000000000000000000000000000";
 
@@ -21,6 +22,7 @@ export interface SwapHookToken {
   chainId: number;
   logoUrl?: string;
   isNative?: boolean;
+  trust?: TokenTrust;
 }
 
 export interface SwapQuoteLike {
@@ -255,8 +257,8 @@ export function getSwapRouteLabel(
   route: Pick<PreparedSwapRoute, "source" | "routing"> | null | undefined,
 ): string | undefined {
   if (!route) return undefined;
-  if (route.source === "local") return "No-split fallback · Local router";
-  return route.routing === "split" ? "Split swap · SDK" : "Single route · SDK";
+  if (route.source === "local") return "Backup route";
+  return route.routing === "split" ? "Split route" : "Best route";
 }
 
 export function buildSwapSplitBranches(
@@ -287,7 +289,26 @@ export function toSwapHookToken(token: V2TokenConfig, chain: V2ChainConfig): Swa
     chainId: token.chainId,
     logoUrl: token.logoUrl,
     isNative: token.isNative,
+    trust: token.trust,
   };
+}
+
+/**
+ * The token the user clicked in the picker. Native by `isNative`, otherwise
+ * by address (case-insensitive). A bare ticker resolves only when exactly one
+ * token carries it, so a look-alike never silently becomes the original.
+ */
+export function pickToken(
+  list: SwapHookToken[],
+  picked: { address?: string; ticker: string; isNative?: boolean },
+): SwapHookToken | null {
+  if (picked.isNative) return list.find((t) => t.isNative) ?? null;
+  if (picked.address) {
+    const address = picked.address.toLowerCase();
+    return list.find((t) => !t.isNative && t.address.toLowerCase() === address) ?? null;
+  }
+  const byTicker = list.filter((t) => t.ticker === picked.ticker);
+  return byTicker.length === 1 ? byTicker[0]! : null;
 }
 
 export function formatSwapQuoteOutput(quote: SwapQuoteLike | null | undefined, outputDecimals: number): string {

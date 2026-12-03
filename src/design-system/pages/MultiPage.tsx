@@ -46,6 +46,7 @@ import {
   useBasketCapabilities,
   useBasketSession,
 } from "../../features/basket";
+import InFlightNav from "../../features/cross/v2/InFlightNav";
 import {
   AccountModal,
   ChainLogo,
@@ -53,7 +54,7 @@ import {
   DappFooter,
   DappNavbar,
   FeeBreakdown,
-  NetworkSelector,
+  ConnectedNetworkSelector,
   Toaster,
   TokenLogo,
   TokenPicker,
@@ -542,11 +543,8 @@ function MultiV1Flow() {
         activeHref="/multi-v2"
         controls={
           <>
-            <NetworkSelector
-              name="Arbitrum"
-              color="#28A0F0"
-              onClick={() => toast.info("Active chain controlled per-leg below")}
-            />
+            <InFlightNav wallet={walletState.status === "connected" ? walletState.address : undefined} />
+            <ConnectedNetworkSelector walletState={walletState} />
             <WalletButton
               connected={walletState.status === "connected"}
               address={walletState.status === "connected" ? walletState.address : undefined}

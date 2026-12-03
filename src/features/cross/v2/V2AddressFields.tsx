@@ -36,7 +36,10 @@ function WalletAction({ onClick, accent, children }: { onClick: () => void; acce
 
 export default function V2AddressFields({ fromChain, toChain, wallets }: AddressFieldsProps) {
   const solana = chainKindFor(fromChain.id) === "solana";
-  const explicit = isNonEvmChain(toChain.id) || !wallets.destination;
+  // Same family (EVM to EVM): the recipient defaults to the sender, so the field
+  // stays folded even before a wallet connects. Cross-family needs it typed.
+  const sameFamily = chainKindFor(fromChain.id) === chainKindFor(toChain.id);
+  const explicit = isNonEvmChain(toChain.id) || (!sameFamily && !wallets.destination);
   const recipient = (
     <>
       <DestinationAddressInput
@@ -49,7 +52,8 @@ export default function V2AddressFields({ fromChain, toChain, wallets }: Address
         required={explicit}
         showWalletConnect={false}
       />
-      {!wallets.destination && wallets.canConnect("destination") && (
+      {/* EVM to EVM: the one wallet that signs on the source also receives, so no second connect. */}
+      {!sameFamily && !wallets.destination && wallets.canConnect("destination") && (
         <WalletAction accent onClick={() => void wallets.connect("destination")}>Connect {toChain.name} wallet</WalletAction>
       )}
       {wallets.destination && wallets.recipientManual && (

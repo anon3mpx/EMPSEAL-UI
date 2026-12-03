@@ -105,6 +105,25 @@ describe("MultiV2Flow", () => {
     expect(screen.getByText(/below-gas-reserve/)).toBeTruthy();
     expect(mocks.plan).not.toHaveBeenCalled();
   });
+  it("opens a Gather link in Sweep wallet with its target and only the linked balances selected", async () => {
+    const linked = "eip155:8453/erc20:0x2222222222222222222222222222222222222222";
+    const other = "eip155:8453/erc20:0x3333333333333333333333333333333333333333";
+    const baseUsdc = "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
+    const bal = (asset: string, symbol: string) => ({asset, token: asset.split(":").pop(), symbol, decimals: 6, amount: "2500000", usd: 2.5, dust: false});
+    const scan = {wallet: SENDER, chains: [{chainId: 8453, balances: [bal(linked, "AAA"), bal(other, "BBB")]}]};
+    mocks.scan.mockResolvedValue(scan);
+    mocks.liquidate.mockResolvedValue({scan, basket: mocks.view, skipped: []});
+    window.history.pushState({}, "", `/multi-v2?engine=v2&mode=wallet-liquidator&target=${encodeURIComponent(baseUsdc)}&select=${encodeURIComponent(linked)}`);
+    try {
+      render(<MultiV2Flow />);
+      expect((await screen.findByRole("button", {name: /AAA/})).getAttribute("aria-pressed")).toBe("true");
+      expect(screen.getByRole("button", {name: /BBB/}).getAttribute("aria-pressed")).toBe("false");
+      fireEvent.click(screen.getByRole("button", {name: /Review basket/}));
+      await waitFor(() => expect(mocks.liquidate).toHaveBeenCalledWith(expect.objectContaining({target: baseUsdc, include: [linked]}), expect.any(AbortSignal)));
+    } finally {
+      window.history.pushState({}, "", "/");
+    }
+  });
   it("shows skipped legs before begin", async () => {
     render(<MultiV2Flow />);
     await review();

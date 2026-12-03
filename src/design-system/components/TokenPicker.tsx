@@ -7,9 +7,10 @@
 
 import { ReactNode, useMemo, useState } from "react";
 import Modal from "./Modal";
-import Pill from "./Pill";
 import TokenLogo from "./TokenLogo";
-import ChainLogo from "./ChainLogo";
+import TokenTrustConfirm from "./TokenTrustConfirm";
+import { ChainTab, GroupHeader, TokenRow } from "./TokenPickerRows";
+import { tokenKeyOf, type TokenTrust } from "../data/tokenTrust";
 
 export interface PickerToken {
   tokenKey?: string;
@@ -25,6 +26,21 @@ export interface PickerToken {
   logoUrl?: string;
   isNative?: boolean;
   badge?: "TRENDING" | "VERIFIED" | "NEW" | "LP" | "WARNING" | "UNCONFIRMED";
+  /** Trust label; look-alike and unverified tokens ask once before selection. */
+  trust?: TokenTrust;
+}
+
+/** Key for the one-time acknowledgement of an unverified token. */
+export function ackKeyOf(t: PickerToken): string {
+  return `${t.chainId ?? ""}:${tokenKeyOf(t)}`;
+}
+
+/** `selected` is a lowercased address or "native"; older callers pass the raw address or ticker. */
+function matchesSelected(t: PickerToken, selected?: string): boolean {
+  if (!selected) return false;
+  const key = selected.toLowerCase();
+  if (key === "native") return !!t.isNative;
+  return t.address ? t.address.toLowerCase() === key : t.ticker.toLowerCase() === key;
 }
 
 interface TokenPickerProps {
@@ -42,6 +58,9 @@ interface TokenPickerProps {
   restrictedReason?: string;
   showBalances?: boolean;
   showBadges?: boolean;
+  /** Unverified tokens already confirmed once (`ackKeyOf` keys). */
+  acknowledged?: Set<string>;
+  onAcknowledge?: (key: string) => void;
 }
 
 export default function TokenPicker({
@@ -56,9 +75,18 @@ export default function TokenPicker({
   restrictedReason,
   showBalances = true,
   showBadges = true,
+  acknowledged,
+  onAcknowledge,
 }: TokenPickerProps) {
   const [query, setQuery] = useState("");
   const [activeChain, setActiveChain] = useState<string>("ALL");
+  const [checking, setChecking] = useState<PickerToken | null>(null);
+
+  const pick = (token: PickerToken) => {
+    const needsCheck = (token.trust === "lookalike" || token.trust === "unverified") && !acknowledged?.has(ackKeyOf(token));
+    if (needsCheck) setChecking(token);
+    else onSelect(token);
+  };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -73,14 +101,17 @@ export default function TokenPicker({
     });
   }, [tokens, query, activeChain]);
 
-  // Sort: balance-holders first, then alphabetical
+  // Sort: balance-holders first (by value), then verified, then the incoming
+  // order (token lists arrive rank-sorted). Array.sort is stable.
   const sorted = useMemo(() => {
     return [...filtered].sort((a, b) => {
-      if (!showBalances) return 0;
-      const aHas = (a.balanceUSD ?? 0) > 0 ? 1 : 0;
-      const bHas = (b.balanceUSD ?? 0) > 0 ? 1 : 0;
-      if (aHas !== bHas) return bHas - aHas;
-      return (b.balanceUSD ?? 0) - (a.balanceUSD ?? 0);
+      if (showBalances) {
+        const aHas = (a.balanceUSD ?? 0) > 0 ? 1 : 0;
+        const bHas = (b.balanceUSD ?? 0) > 0 ? 1 : 0;
+        if (aHas !== bHas) return bHas - aHas;
+        if (aHas) return (b.balanceUSD ?? 0) - (a.balanceUSD ?? 0);
+      }
+      return (a.trust === "verified" ? 0 : 1) - (b.trust === "verified" ? 0 : 1);
     });
   }, [filtered, showBalances]);
 
@@ -196,12 +227,12 @@ export default function TokenPicker({
           </p>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 16 }}>
             {recent.map((t) => {
-              const isSelected = selected === (t.address || t.ticker);
+              const isSelected = matchesSelected(t, selected);
               return (
               <button
-                key={t.ticker}
+                key={ackKeyOf(t)}
                 type="button"
-                onClick={() => onSelect(t)}
+                onClick={() => pick(t)}
                 style={{
                   // Flat chip from the draft's `.chip` — no border box, state
                   // reads from the background wash alone. The logo stays (the
@@ -244,8 +275,19 @@ export default function TokenPicker({
         </>
       )}
 
-      {/* List */}
-      <div style={{ display: "flex", flexDirection: "column", marginRight: -8, paddingRight: 8 }}>
+      {/* List, or the one-time check for an unverified token */}
+      {checking ? (
+        <TokenTrustConfirm
+          token={checking}
+          onBack={() => setChecking(null)}
+          onConfirm={() => {
+            onAcknowledge?.(ackKeyOf(checking));
+            setChecking(null);
+            onSelect(checking);
+          }}
+        />
+      ) : (
+      <div role="listbox" aria-label="Tokens" style={{ display: "flex", flexDirection: "column", marginRight: -8, paddingRight: 8 }}>
         {sorted.length === 0 ? (
           <div
             style={{
@@ -267,8 +309,8 @@ export default function TokenPicker({
               <TokenRow
                 key={(token.address || "") + token.ticker + (token.chainName || "")}
                 token={token}
-                selected={selected}
-                onSelect={onSelect}
+                isSelected={matchesSelected(token, selected)}
+                onSelect={pick}
                 showBalances={showBalances}
                 showBadges={showBadges}
               />
@@ -278,8 +320,8 @@ export default function TokenPicker({
               <TokenRow
                 key={(token.address || "") + token.ticker + (token.chainName || "")}
                 token={token}
-                selected={selected}
-                onSelect={onSelect}
+                isSelected={matchesSelected(token, selected)}
+                onSelect={pick}
                 showBalances={showBalances}
                 showBadges={showBadges}
               />
@@ -287,233 +329,7 @@ export default function TokenPicker({
           </>
         )}
       </div>
+      )}
     </Modal>
-  );
-}
-
-function GroupHeader({ label }: { label: string }) {
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 9, padding: "13px 2px 8px" }}>
-      <span style={{ fontSize: 8.5, fontWeight: 600, letterSpacing: "0.22em", textTransform: "uppercase", color: "rgba(255,255,255,0.22)", whiteSpace: "nowrap" }}>
-        {label}
-      </span>
-      <span style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.05)" }} />
-    </div>
-  );
-}
-
-function TokenRow({
-  token,
-  selected,
-  onSelect,
-  showBalances,
-  showBadges,
-}: {
-  token: PickerToken;
-  selected?: string;
-  onSelect: (token: PickerToken) => void;
-  showBalances: boolean;
-  showBadges: boolean;
-}) {
-  const isSelected = selected === (token.address || token.ticker);
-  return (
-    <button
-      type="button"
-      onClick={() => onSelect(token)}
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 12,
-        padding: "11px 10px",
-        background: isSelected ? "rgba(var(--widget-primary-rgb, 255, 138, 0), 0.06)" : "transparent",
-        border: "none",
-        borderLeft: isSelected ? "2px solid var(--widget-primary, #FF8A00)" : "2px solid transparent",
-        width: "100%",
-        cursor: "pointer",
-        color: "#fff",
-        transition: "background 140ms ease",
-        textAlign: "left",
-      }}
-      onMouseEnter={(e) => {
-        if (!isSelected) e.currentTarget.style.background = "rgba(255,255,255,0.035)";
-      }}
-      onMouseLeave={(e) => {
-        if (!isSelected) e.currentTarget.style.background = "transparent";
-      }}
-    >
-      {/* Main row — TokenLogo with a real chain-logo badge overlay (not a
-          flat colour dot), matching the draft's row: a 14px square chain
-          icon at the token logo's bottom-right corner with a dark ring. */}
-      <div style={{ position: "relative", flexShrink: 0 }}>
-        <TokenLogo
-          ticker={token.ticker}
-          chainId={token.chainId}
-          address={token.address}
-          logoUrl={token.logoUrl}
-          isNative={token.isNative}
-          size={34}
-        />
-        {token.chainId !== undefined && (
-          <span
-            aria-hidden
-            style={{
-              position: "absolute",
-              right: -3,
-              bottom: -3,
-              width: 14,
-              height: 14,
-              borderRadius: 4,
-              overflow: "hidden",
-              border: "1.5px solid #0a0a12",
-              display: "flex",
-            }}
-          >
-            <ChainLogo
-              symbol={token.chainName?.slice(0, 3).toUpperCase() || "?"}
-              chainId={token.chainId}
-              bg={token.chainColor || "#888"}
-              size={14}
-            />
-          </span>
-        )}
-      </div>
-
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
-          <span style={{ fontWeight: 600, fontSize: 13.5 }}>{token.ticker}</span>
-          {/* Route status is functional, not decorative: shown even when badges are off. */}
-          {(showBadges || token.badge === "UNCONFIRMED") && token.badge && (
-            <Pill
-              variant={
-                token.badge === "VERIFIED"
-                  ? "success"
-                  : token.badge === "TRENDING"
-                  ? "accent"
-                  : token.badge === "LP"
-                  ? "info"
-                  : "default"
-              }
-            >
-              {token.badge === "UNCONFIRMED" ? "Route unconfirmed" : token.badge}
-            </Pill>
-          )}
-        </div>
-        {(token.name || token.chainName) && (
-          <p
-            style={{
-              margin: "2px 0 0",
-              fontSize: 11,
-              color: "rgba(255,255,255,0.45)",
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-            }}
-          >
-            {token.name}
-            {token.chainName && (
-              <span style={{ color: "rgba(255,255,255,0.30)" }}> · {token.chainName}</span>
-            )}
-          </p>
-        )}
-      </div>
-
-      {showBalances && token.balance && (
-        <div style={{ textAlign: "right" }}>
-          <p
-            style={{
-              margin: 0,
-              fontSize: 13,
-              fontWeight: 500,
-              fontFamily: "'Space Grotesk', sans-serif",
-            }}
-          >
-            {token.balance}
-          </p>
-          {token.balanceUSD !== undefined && token.balanceUSD > 0 && (
-            <p
-              style={{
-                margin: "2px 0 0",
-                fontSize: 11,
-                color: "rgba(255,255,255,0.40)",
-              }}
-            >
-              ${token.balanceUSD.toLocaleString("en-US", { maximumFractionDigits: 2 })}
-            </p>
-          )}
-        </div>
-      )}
-    </button>
-  );
-}
-
-function ChainTab({
-  name,
-  color,
-  active,
-  onClick,
-}: {
-  name: string;
-  color?: string;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={{
-        position: "relative",
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 6,
-        padding: "0 0 9px",
-        margin: "0 0 -1px",
-        background: "transparent",
-        border: "none",
-        color: active ? "var(--widget-primary, #FF8A00)" : "rgba(255,255,255,0.36)",
-        fontFamily: "Inter, sans-serif",
-        fontSize: 10,
-        fontWeight: 600,
-        letterSpacing: "0.16em",
-        textTransform: "uppercase",
-        cursor: "pointer",
-        whiteSpace: "nowrap",
-        transition: "color 160ms ease",
-      }}
-      onMouseEnter={(e) => {
-        if (active) return;
-        e.currentTarget.style.color = "rgba(255,255,255,0.65)";
-      }}
-      onMouseLeave={(e) => {
-        if (active) return;
-        e.currentTarget.style.color = "rgba(255,255,255,0.36)";
-      }}
-    >
-      {color && (
-        <span
-          style={{
-            display: "inline-block",
-            width: 6,
-            height: 6,
-            borderRadius: "50%",
-            background: color,
-          }}
-        />
-      )}
-      {name}
-      {active && (
-        <span
-          aria-hidden
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: -1,
-            height: 1.5,
-            background: "var(--widget-primary, #FF8A00)",
-          }}
-        />
-      )}
-    </button>
   );
 }

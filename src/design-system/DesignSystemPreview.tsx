@@ -399,7 +399,7 @@ export default function DesignSystemPreview() {
                 gasDrop={{
                   enabled: crossGasDrop,
                   available: true,
-                  hint: "Arrive on Base with ~$2.50 of ETH so you can transact immediately. Routed via Gas.zip side-leg.",
+                  hint: "Arrive on Base with ~$2.50 of ETH so you can transact immediately. Sent alongside your transfer.",
                   onToggle: () => setCrossGasDrop((v) => !v),
                 }}
                 quote={{ issuedAt: quoteIssuedAt, validMs: 30_000, onRefresh: () => setQuoteIssuedAt(Date.now()) }}

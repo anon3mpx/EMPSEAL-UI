@@ -9,15 +9,21 @@
 // the existing src/pages/portfolio/Portfolio.tsx (2,036 lines → ~400 lines).
 
 import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { defaultGatherTarget, findGatherCandidates, gatherHref } from "../data/gatherCandidates";
+import { chainsNeedingGas, gasTopUpHref } from "../data/gasNudges";
+import { getV2Chain } from "../data/v2ChainView";
+import { wk } from "../widgetKit";
+import { crossHref, swapHref } from "../data/tradePrefill";
+import type { AssetAction, PortfolioAsset } from "../EmpxPortfolioPanel";
 import {
   AccountModal,
   Card,
-  ChainLogo,
   ChainPicker,
   DappFooter,
   DappNavbar,
   EmptyState,
-  NetworkSelector,
+  ConnectedNetworkSelector,
   NFTGalleryModal,
   NFTPanel,
   Pill,
@@ -36,6 +42,7 @@ import { useAccountSnapshot } from "../hooks/useAccountSnapshot";
 import { getExplorerAddressUrl } from "../data/explorers";
 import { V2_ALL_CHAINS } from "../data/v2ChainView";
 import EmpxPortfolioPanel from "../EmpxPortfolioPanel";
+import InFlightNav from "../../features/cross/v2/InFlightNav";
 
 const ALL_CHAINS: PickerChain[] = V2_ALL_CHAINS.map((chain) => ({
   id: chain.id,
@@ -59,12 +66,64 @@ type PageTab = "overview" | "assets" | "nfts" | "activity";
 
 // ─── Page component ──────────────────────────────────────────────────────
 
+/** Off until the backend accepts unlisted tokens in a sweep (UX plan gate G1). */
+const GATHER_ENABLED = import.meta.env.VITE_EMPX_GATHER === "1";
+
+function GatherButton({ assets }: { assets: PortfolioAsset[] }) {
+  const target = defaultGatherTarget(assets);
+  const { assets: picked, totalUsd } = findGatherCandidates(assets, target);
+  if (picked.length < 2) return null;
+  return (
+    <Link
+      to={gatherHref(target, picked)}
+      style={{
+        display: "block", width: "100%", boxSizing: "border-box", marginBottom: 18, padding: "12px 16px", borderRadius: 3,
+        border: "1px solid rgba(var(--widget-primary-rgb, 255, 138, 0), .4)", color: wk.orange, textDecoration: "none",
+        fontFamily: "Inter, sans-serif", fontSize: 10, fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase", textAlign: "center",
+      }}
+    >
+      {`Gather ${picked.length} small balances ($${totalUsd.toFixed(2)}) → ${target.label}`}
+    </Link>
+  );
+}
+
+/** Up to two lines under the holdings for chains where the wallet holds value but no native gas. */
+function GasNudges({ assets }: { assets: PortfolioAsset[] }) {
+  const short = chainsNeedingGas(assets).slice(0, 2);
+  if (!short.length) return null;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 14 }}>
+      {short.map((c) => (
+        <div key={c.chainId} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, fontFamily: "Inter, sans-serif", fontSize: 12, color: wk.t2 }}>
+          <span>{`You hold $${c.heldUsd.toFixed(2)} on ${c.chainName} but no ${getV2Chain(c.chainId)?.ticker ?? "native token"} for gas.`}</span>
+          <Link
+            to={gasTopUpHref(c.chainId)}
+            aria-label={`Top up gas on ${c.chainName}`}
+            style={{
+              flexShrink: 0, padding: "6px 10px", borderRadius: 3, border: `1px solid ${wk.border}`, color: wk.t2, textDecoration: "none",
+              fontSize: 9.5, fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase",
+            }}
+          >
+            Top up
+          </Link>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function PortfolioPage() {
   const isMobile = useIsMobile();
   const { walletState, walletOptions, onSelectWallet, disconnect, switchChain } =
     useWalletConnection();
   const connectedBalance = useV2Balances();
   const [tab, setTab] = useState<PageTab>("overview");
+  const navigate = useNavigate();
+  const startTrade = (asset: PortfolioAsset, action: AssetAction) => {
+    if (asset.chainId == null) return;
+    const ref = { chainId: asset.chainId, address: asset.address, isNative: asset.isNative };
+    navigate(action === "swap" ? swapHref(ref) : crossHref(ref));
+  };
   const [showWalletModal, setShowWalletModal] = useState(false);
   const [showChainPicker, setShowChainPicker] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
@@ -96,19 +155,8 @@ export default function PortfolioPage() {
         activeHref="/portfolio-v2"
         controls={
           <>
-            <NetworkSelector
-              name={walletState.status === "connected" ? walletState.chain.name : DEFAULT_CHAIN.name}
-              color={walletState.status === "connected" ? walletState.chain.color : DEFAULT_CHAIN.color}
-              logo={(
-                <ChainLogo
-                  chainId={walletState.status === "connected" ? walletState.chain.id : DEFAULT_CHAIN.id}
-                  symbol={(walletState.status === "connected" ? walletState.chain.name : DEFAULT_CHAIN.name).slice(0, 3).toUpperCase()}
-                  bg={walletState.status === "connected" ? walletState.chain.color : DEFAULT_CHAIN.color}
-                  size={14}
-                />
-              )}
-              onClick={() => setShowChainPicker(true)}
-            />
+            <InFlightNav wallet={walletState.status === "connected" ? walletState.address : undefined} />
+            <ConnectedNetworkSelector walletState={walletState} onClick={() => setShowChainPicker(true)} />
             <WalletButton
               connected={walletState.status === "connected"}
               address={walletState.status === "connected" ? walletState.address : undefined}
@@ -204,6 +252,8 @@ export default function PortfolioPage() {
               />
             )}
 
+            {GATHER_ENABLED && canRenderPortfolio && tab === "overview" && <GatherButton assets={portfolioView.assets} />}
+
             {canRenderPortfolio && tab === "overview" && (
               <EmpxPortfolioPanel
                 totalUSD={portfolioView.totalUSD}
@@ -216,8 +266,10 @@ export default function PortfolioPage() {
                 walletAddress={`${walletState.address.slice(0, 6)}…${walletState.address.slice(-4)}`}
                 onCopyAddress={() => toast.success("Address copied")}
                 onRefresh={refreshPortfolio}
+                onAssetAction={startTrade}
               />
             )}
+            {canRenderPortfolio && tab === "overview" && <GasNudges assets={portfolioView.assets} />}
 
             {canRenderPortfolio && tab === "assets" && (
               <EmpxPortfolioPanel
@@ -226,6 +278,7 @@ export default function PortfolioPage() {
                 change24hUSD={portfolioView.change24hUSD}
                 change7dPct={portfolioView.change7dPct}
                 assets={portfolioView.assets}
+                onAssetAction={startTrade}
               />
             )}
 

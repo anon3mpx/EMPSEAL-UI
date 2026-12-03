@@ -61,6 +61,14 @@ describe("EmpxCrossWidget", () => {
     rerender(<EmpxCrossWidget {...({ fromChain: { id: 42161, name: "Arbitrum" }, fromToken: { ticker: "USDC" }, fromAmount: "100", onFromAmountChange: vi.fn(), onSelectFromToken: vi.fn(), onSelectFromChain: vi.fn(), toChain: { id: 8453, name: "Base" }, toToken: { ticker: "USDC" }, toAmount: "99.8", onSelectToToken: vi.fn(), onSelectToChain: vi.fn(), onSwap: vi.fn() } as EmpxCrossWidgetProps)} rails={rails} onSelectRail={vi.fn()} railsState="ready" />);
     expect(screen.queryByText(/finding more/)).toBeNull();
   });
+  it("on narrow screens shows one Route stat that opens the route sheet", () => {
+    const onOpenRoute = vi.fn();
+    renderWidget({ rails, onSelectRail: vi.fn(), railsState: "ready", routesCompact: true, onOpenRoute });
+    expect(screen.queryByRole("button", { name: /rails compared/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Route ›/ }));
+    expect(onOpenRoute).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps the previous rails visible while re-quoting", () => {
     renderWidget({ rails, onSelectRail: vi.fn(), railsState: "refreshing" });
     expect(screen.getByText("CCTP")).toBeInTheDocument();

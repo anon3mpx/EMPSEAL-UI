@@ -18,13 +18,11 @@
 // rather than outliving useSwapExecution's expiry guard.
 
 import { ReactNode, useState } from "react";
-import TouchTooltip from "../components/TouchTooltip";
-import { RouteVisualization, type RouteHop, type SplitBranch } from "./components";
+import type { RouteHop, SplitBranch } from "./components";
 import { useQuoteLifecycle } from "./hooks/useQuoteLifecycle";
 import {
   ChainPill,
   ImpactMeter,
-  LogoFrame,
   MicroLabel,
   QuoteStatusRow,
   TokenIdentityRow,
@@ -39,6 +37,8 @@ import {
   wk,
   type CtaState,
 } from "./widgetKit";
+import { FlipButton, PayHeader, RouteDiagram, SettingsToggle, SlippageSettings, usdLine, type SlippageMode } from "./swapWidget";
+import { CompactSwapBody, SlippageOverlay } from "./swapWidget/CompactSwapBody";
 
 export interface SwapToken {
   ticker: string;
@@ -114,14 +114,19 @@ export interface EmpxSwapWidgetProps {
 
   walletConnected?: boolean;
   onConnect?: () => void;
+
+  // ── Compact layout (opt-in; SwapEmbed keeps the standard one) ──
+  layout?: "standard" | "compact";
+  /** Pay value minus receive value, in USD: the "Total cost" stat. */
+  totalCostUsd?: number | null;
+  /** Opens the route sheet; without it the Route stat expands inline. */
+  onOpenRoute?: () => void;
+  slippageMode?: SlippageMode;
+  autoSlippageBps?: number;
+  onSlippageModeChange?: (mode: SlippageMode) => void;
 }
 
 const MANUAL_UNLOCK_MS = 30_000;
-const SLIPPAGE_PRESETS_BPS = [10, 25, 50, 100];
-
-function usdLine(value?: number | null) {
-  return value != null ? `≈ $${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}` : " ";
-}
 
 export default function EmpxSwapWidget({
   chain,
@@ -158,7 +163,14 @@ export default function EmpxSwapWidget({
   notice,
   walletConnected = true,
   onConnect,
+  layout = "standard",
+  totalCostUsd,
+  onOpenRoute,
+  slippageMode,
+  autoSlippageBps,
+  onSlippageModeChange,
 }: EmpxSwapWidgetProps) {
+  const compact = layout === "compact";
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const lifecycle = useQuoteLifecycle({
@@ -185,9 +197,8 @@ export default function EmpxSwapWidget({
         ? "Enter an amount"
         : swapLabel;
 
-  const feeSub = [pairType?.replace("/", " / "), protocolFeeUSD != null ? `$${protocolFeeUSD.toFixed(2)}` : null]
-    .filter(Boolean)
-    .join(" · ");
+  // Dollars only: the V/S pair-type code meant nothing to users.
+  const feeSub = protocolFeeUSD != null ? `$${protocolFeeUSD.toFixed(2)}` : "";
 
   const hasRoute =
     !!routeLabel || !!bestRoute || (splitBranches?.length ?? 0) > 1 || (routeHops?.length ?? 0) > 1;
@@ -195,7 +206,7 @@ export default function EmpxSwapWidget({
   return (
     <WidgetShell edge>
       {/* Header — eyebrow, the chain stated once, settings toggle */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: settingsOpen ? 12 : 22 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: settingsOpen && !compact ? 12 : 22, position: compact ? "relative" : undefined }}>
         <span style={eyebrow}>Swap</span>
         <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
           <ChainPill
@@ -208,42 +219,51 @@ export default function EmpxSwapWidget({
             <SettingsToggle open={settingsOpen} onToggle={() => setSettingsOpen((v) => !v)} />
           )}
         </span>
+        {compact && settingsOpen && onSlippageChange && (
+          <SlippageOverlay
+            valueBps={slippageBps ?? 50}
+            onChange={onSlippageChange}
+            mode={slippageMode}
+            autoBps={autoSlippageBps}
+            onModeChange={onSlippageModeChange}
+            onClose={() => setSettingsOpen(false)}
+          />
+        )}
       </div>
 
-      {settingsOpen && onSlippageChange && (
+      {!compact && settingsOpen && onSlippageChange && (
         <SlippageSettings valueBps={slippageBps ?? 50} onChange={onSlippageChange} />
       )}
 
+      {compact ? (
+        <CompactSwapBody
+          fromToken={fromToken}
+          fromAmount={fromAmount}
+          fromBalance={fromBalance}
+          fromUsdValue={fromUsdValue}
+          onFromAmountChange={onFromAmountChange}
+          onSelectFromToken={onSelectFromToken}
+          onPercentClick={onPercentClick}
+          toToken={toToken}
+          toAmount={toAmount}
+          toUsdValue={toUsdValue}
+          onSelectToToken={onSelectToToken}
+          rate={rate}
+          onFlip={onFlip}
+          totalCostUsd={totalCostUsd}
+          protocolFeeBps={protocolFeeBps}
+          priceImpactBps={priceImpactBps}
+          bestRoute={bestRoute}
+          routeLabel={routeLabel}
+          routeHops={routeHops}
+          splitBranches={splitBranches}
+          onOpenRoute={onOpenRoute}
+        />
+      ) : (
+      <>
+
       {/* ── You pay ── */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-        <MicroLabel>You pay</MicroLabel>
-        {fromBalance && (
-          <span style={{ fontSize: 10, color: wk.t3 }}>
-            Balance {fromBalance}
-            {onPercentClick && (
-              <>
-                {" · "}
-                <button
-                  type="button"
-                  onClick={() => onPercentClick(100)}
-                  style={{
-                    background: "none",
-                    border: "none",
-                    color: wk.orange,
-                    fontWeight: 600,
-                    cursor: "pointer",
-                    padding: 0,
-                    fontSize: 10,
-                    fontFamily: "inherit",
-                  }}
-                >
-                  MAX
-                </button>
-              </>
-            )}
-          </span>
-        )}
-      </div>
+      <PayHeader balance={fromBalance} onPercentClick={onPercentClick} />
       <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
         <input
           value={fromAmount}
@@ -266,38 +286,7 @@ export default function EmpxSwapWidget({
       />
 
       {/* ── flip ── */}
-      <div style={{ display: "flex", justifyContent: "center", margin: "12px 0" }}>
-        <TouchTooltip content="Flip tokens">
-          <button
-            type="button"
-            onClick={onFlip}
-            aria-label="Flip tokens"
-            style={{
-              width: 44,
-              height: 44,
-              border: "none",
-              background: "transparent",
-              borderRadius: 4,
-              display: "grid",
-              placeItems: "center",
-              cursor: "pointer",
-              color: wk.t2,
-              fontSize: 15,
-              transition: ".2s",
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.color = wk.orange;
-              e.currentTarget.style.background = "rgba(255,255,255,.035)";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.color = wk.t2;
-              e.currentTarget.style.background = "transparent";
-            }}
-          >
-            ↓
-          </button>
-        </TouchTooltip>
-      </div>
+      <FlipButton onFlip={onFlip} />
 
       {/* ── You receive — the OUTCOME, one of orange's four roles ── */}
       <div style={{ marginBottom: 10 }}>
@@ -325,30 +314,13 @@ export default function EmpxSwapWidget({
             <MicroLabel>Route</MicroLabel>
             {routeLabel && <span style={{ fontSize: 9, color: wk.t3 }}>{routeLabel}</span>}
           </div>
-          {splitBranches && splitBranches.length > 1 ? (
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 24, gap: 8, flexWrap: "wrap" }}>
-              <LogoFrame size={22}>{fromToken?.logo}</LogoFrame>
-              {splitBranches.map((branch) => (
-                <span key={branch.via} style={{ display: "flex", alignItems: "center", gap: 7, flex: 1, minWidth: 0 }}>
-                  <span style={{ flex: 1, height: 1, background: "rgba(255,255,255,.13)", margin: "0 9px" }} />
-                  <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                    <span style={{ fontSize: 10, color: wk.orange }}>{branch.via}</span>
-                    <span style={{ fontSize: 9, color: wk.t3, fontVariantNumeric: "tabular-nums" }}>{branch.pct}%</span>
-                  </span>
-                </span>
-              ))}
-              <span style={{ flex: 1, height: 1, background: "rgba(255,255,255,.13)", margin: "0 9px" }} />
-              <LogoFrame size={22}>{toToken?.logo}</LogoFrame>
-            </div>
-          ) : routeHops && routeHops.length > 1 ? (
-            <div style={{ marginBottom: 24 }}>
-              <RouteVisualization hops={routeHops} animated compact />
-            </div>
-          ) : bestRoute ? (
-            <div style={{ fontSize: 10.5, color: wk.t2, marginBottom: 24 }}>{bestRoute}</div>
-          ) : (
-            <div style={{ marginBottom: 24 }} />
-          )}
+          <RouteDiagram
+            fromLogo={fromToken?.logo}
+            toLogo={toToken?.logo}
+            splitBranches={splitBranches}
+            routeHops={routeHops}
+            bestRoute={bestRoute}
+          />
         </>
       )}
 
@@ -363,6 +335,8 @@ export default function EmpxSwapWidget({
         </div>
         {priceImpactBps != null && <ImpactMeter bps={priceImpactBps} />}
       </div>
+      </>
+      )}
 
       {/* ── CTA + quote lifecycle ── */}
       <WidgetCTA
@@ -405,120 +379,5 @@ export default function EmpxSwapWidget({
         </div>
       )}
     </WidgetShell>
-  );
-}
-
-// ─── Settings ─────────────────────────────────────────────────────────────
-
-function SettingsToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  return (
-    <TouchTooltip content="Trade settings">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-label="Trade settings"
-        aria-expanded={open}
-        style={{
-          width: 32,
-          height: 32,
-          display: "grid",
-          placeItems: "center",
-          border: "none",
-          borderRadius: 3,
-          background: open ? "rgba(255,255,255,.05)" : "transparent",
-          color: open ? wk.orange : wk.t3,
-          cursor: "pointer",
-          transition: "color .2s, background .2s",
-        }}
-        onMouseEnter={(e) => {
-          if (!open) e.currentTarget.style.color = wk.t1;
-        }}
-        onMouseLeave={(e) => {
-          if (!open) e.currentTarget.style.color = wk.t3;
-        }}
-      >
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
-          <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
-          <circle cx="16" cy="7" r="2" />
-          <circle cx="8" cy="17" r="2" />
-        </svg>
-      </button>
-    </TouchTooltip>
-  );
-}
-
-function SlippageSettings({ valueBps, onChange }: { valueBps: number; onChange: (bps: number) => void }) {
-  const [custom, setCustom] = useState("");
-  const isPreset = SLIPPAGE_PRESETS_BPS.includes(valueBps);
-
-  const commitCustom = () => {
-    const v = Number(custom);
-    if (Number.isFinite(v) && v > 0) onChange(Math.round(v * 100));
-  };
-
-  return (
-    <div style={{ borderTop: `1px solid ${wk.border}`, borderBottom: `1px solid ${wk.border}`, padding: "12px 0 13px", marginBottom: 20 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 9 }}>
-        <MicroLabel>Max slippage</MicroLabel>
-        <span style={{ fontSize: 10, color: wk.t2, fontVariantNumeric: "tabular-nums" }}>{(valueBps / 100).toFixed(2)}%</span>
-      </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
-        {SLIPPAGE_PRESETS_BPS.map((bps) => {
-          const active = valueBps === bps;
-          return (
-            <button
-              key={bps}
-              type="button"
-              onClick={() => onChange(bps)}
-              aria-pressed={active}
-              style={{
-                padding: "6px 10px",
-                background: active ? "rgba(var(--widget-primary-rgb, 255, 138, 0), .12)" : "rgba(255,255,255,.035)",
-                border: "none",
-                borderRadius: 3,
-                color: active ? wk.orange : wk.t2,
-                fontFamily: "Inter, sans-serif",
-                fontSize: 10.5,
-                fontWeight: 600,
-                cursor: "pointer",
-                fontVariantNumeric: "tabular-nums",
-              }}
-            >
-              {(bps / 100).toFixed(2)}%
-            </button>
-          );
-        })}
-        <span style={{ position: "relative", display: "inline-flex" }}>
-          <input
-            type="text"
-            inputMode="decimal"
-            value={custom}
-            placeholder={isPreset ? "Custom" : (valueBps / 100).toFixed(2)}
-            aria-label="Custom slippage percent"
-            onChange={(e) => setCustom(e.target.value.replace(/[^0-9.]/g, ""))}
-            onBlur={commitCustom}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") commitCustom();
-            }}
-            style={{
-              width: 76,
-              padding: "6px 20px 6px 9px",
-              background: !isPreset ? "rgba(var(--widget-primary-rgb, 255, 138, 0), .12)" : "rgba(255,255,255,.035)",
-              border: "none",
-              borderRadius: 3,
-              color: wk.t1,
-              fontFamily: "Inter, sans-serif",
-              fontSize: 10.5,
-              fontWeight: 600,
-              outline: "none",
-            }}
-          />
-          <span style={{ position: "absolute", right: 8, top: "50%", transform: "translateY(-50%)", fontSize: 10, color: wk.t3 }}>%</span>
-        </span>
-      </div>
-      <p style={{ margin: "9px 0 0", fontSize: 9.5, color: wk.t3, lineHeight: 1.5 }}>
-        Higher slippage tolerates volatile pools; lower protects price.
-      </p>
-    </div>
   );
 }
