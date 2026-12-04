@@ -76,12 +76,14 @@ export function chooseRoute(
   held: readonly CheckedWithheld[],
   substituteOffers: readonly CheckedOffer[],
   pickedPlanId: string | null,
-): { chosen?: CheckedOffer; chosenAssessment: JourneyQuote["assessment"]; humanAcceptance?: HumanAcceptance } {
+): { chosen?: CheckedOffer; chosenAssessment: JourneyQuote["assessment"]; humanAcceptance?: HumanAcceptance; isSubstitute: boolean } {
   const selectable = held.filter(selectableHeld);
   const chosen =
     [...offers, ...selectable, ...substituteOffers].find((o) => o.check.ok && (planIdOf(o.offer) === pickedPlanId || routeKeyOf(o.offer) === pickedPlanId)) ??
     defaultChoiceOf(offers, pickedPlanId === null ? held : []);
   const a = chosen && selectable.includes(chosen as CheckedWithheld) ? chosen.offer.journey.assessment : null;
   const humanAcceptance = acceptanceOf(a);
-  return { ...(chosen ? { chosen } : {}), chosenAssessment: a, ...(humanAcceptance ? { humanAcceptance } : {}) };
+  // a substitute's plan says isRequested for its own token, so only where it came from tells it apart from a route for the picked token
+  const isSubstitute = Boolean(chosen && substituteOffers.includes(chosen));
+  return { ...(chosen ? { chosen } : {}), chosenAssessment: a, ...(humanAcceptance ? { humanAcceptance } : {}), isSubstitute };
 }

@@ -3,6 +3,7 @@
 // Held-back routes are in the main strip itself (routeCards.ts). Picking one only selects it: the confirm modal still asks.
 import type { ReactNode } from "react";
 import { v2ChainById } from "./assets";
+import { chainIdOfCaip2 } from "./nonEvm";
 import { MicroLabel, wk } from "../../../design-system/widgetKit";
 import type { BelowMinimum, WireOffer } from "./types";
 import SubstituteStrips from "./SubstituteStrips";
@@ -24,7 +25,7 @@ export interface V2OffersFooterProps {
   onUseAmount?: (m: BelowMinimum["minimumInput"]) => void;
 }
 
-const chainName = (caip2: string) => v2ChainById(Number(caip2.split(":")[1]))?.name ?? caip2;
+const chainName = (caip2: string) => v2ChainById(chainIdOfCaip2(caip2) ?? NaN)?.name ?? caip2;
 
 export function swapTailCopy(twoHop: TwoHopInfo, ticker: V2OffersFooterProps["ticker"]): string | undefined {
   if (twoHop.quote.tail !== "swap") return;

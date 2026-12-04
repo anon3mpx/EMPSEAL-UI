@@ -10,6 +10,7 @@
 import { CHAIN_TOKENS } from "../../config/tokens";
 import { NON_EVM_CHAIN_IDS } from "../../lib/wallet/chainKind";
 import { getTokenAddress } from "./logoRegistry";
+import { SOLANA_CURATED_TOKENS } from "./solanaCuratedTokens";
 import { classifyTokens, type TokenTrust } from "./tokenTrust";
 
 export interface V2TokenConfig {
@@ -125,25 +126,7 @@ const FALLBACK_TOKENS: Record<number, V2TokenConfig[]> = {
       isNative: true,
     },
   ],
-  [NON_EVM_CHAIN_IDS.SOL]: [
-    {
-      chainId: NON_EVM_CHAIN_IDS.SOL,
-      ticker: "SOL",
-      name: "Solana",
-      providerAssetId: "SOL.SOL",
-      decimals: 9,
-      isNative: true,
-    },
-    {
-      chainId: NON_EVM_CHAIN_IDS.SOL,
-      ticker: "USDC",
-      name: "USD Coin",
-      address: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-      providerAssetId: "SOL.USDC",
-      decimals: 6,
-      badge: "VERIFIED",
-    },
-  ],
+  [NON_EVM_CHAIN_IDS.SOL]: SOLANA_CURATED_TOKENS,
   [NON_EVM_CHAIN_IDS.LTC]: [
     {
       chainId: NON_EVM_CHAIN_IDS.LTC,

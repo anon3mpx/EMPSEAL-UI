@@ -2,7 +2,8 @@ import { encodeFunctionData, parseAbi } from "viem";
 import { describe, expect, it } from "vitest";
 import { EMPX_DEPLOYMENTS } from "./deployments";
 import { checkOffer, planHashOf } from "./planCheck";
-import type { WireOffer, WireStep } from "./types";
+import { sourceSwapOf } from "./sourceSwapCheck";
+import type { WireOffer, WirePlan, WireStep } from "./types";
 import { CTX, FROM_ASSET, makeOffer, NOW, SENDER } from "./v2Fixtures";
 
 const AGG = EMPX_DEPLOYMENTS[8453]!.aggregator;
@@ -54,5 +55,28 @@ describe("swap-first provider plans", () => {
   });
   it("refuses a source swap on a contract that is not EMPX's aggregator", () => {
     expect(problems(swapFirstOffer({ swapTo: PROVIDER }))).toMatch(/not one swap on EMPX's aggregator/);
+  });
+  it("accepts a source swap on a chain with an EMPX aggregator but no EMPX contracts (Polygon USDC.e to USDC, then Hyperlane)", () => {
+    const POLY_AGG = "0x9a64E7a18f5A9edcE3A3728B2C12643FA0cee26B";
+    const USDCE = "0x2791bca1f2de4661ed88a30c99a7a9449aa84174";
+    const USDC_POLY = "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359";
+    const fromAsset = `eip155:137/erc20:${USDCE}`;
+    const data = encodeFunctionData({
+      abi: SWAP,
+      functionName: "swapNoSplit",
+      args: [{ amountIn: 2_000_000n, amountOut: 1_988_650n, path: [USDCE, USDC_POLY], adapters: [PROVIDER] }, SENDER as `0x${string}`, 9n],
+    });
+    const plan = {
+      compiled: { rail: "hyperlane" },
+      valueLegs: [{ leg: "source_swap", input: { asset: fromAsset, amount: "2000000", decimals: 6 }, output: { asset: `eip155:137/erc20:${USDC_POLY}`, amount: "1998643", decimals: 6 } }],
+      steps: [
+        { id: "source-approve", type: "approve", walletMode: "evm-signer" },
+        { id: "source-swap", type: "tx", walletMode: "evm-signer", to: POLY_AGG, data, value: "0" },
+      ],
+    } as unknown as WirePlan;
+    const bad: string[] = [];
+    const swap = sourceSwapOf(plan, { srcId: 137, srcChain: "eip155:137", input: 2_000_000n, fromAsset, sender: SENDER }, (m) => void bad.push(m));
+    expect(bad).toEqual([]);
+    expect(swap).toMatchObject({ stepId: "source-swap", outputAsset: `eip155:137/erc20:${USDC_POLY}`, minimum: 1_988_650n });
   });
 });
