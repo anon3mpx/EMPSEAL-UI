@@ -1,0 +1,113 @@
+// Curated Solana mainnet tokens mirrored from backend `empx-core/server/packages/chain-profile/src/solanaTokens.json`.
+// SOL and USDC remain first so default token selection and existing tests stay stable.
+import { NON_EVM_CHAIN_IDS } from "../../lib/wallet/chainKind";
+import type { V2TokenConfig } from "./v2TokenView";
+
+interface RawSolanaToken {
+  mint: string;
+  symbol: string;
+  name: string;
+  decimals: number;
+  program: "spl-token" | "token-2022";
+}
+
+const CURATED_SPL: readonly RawSolanaToken[] = [
+  { mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", symbol: "USDC", name: "USD Coin", decimals: 6, program: "spl-token" },
+  { mint: "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", symbol: "USDT", name: "Tether USD", decimals: 6, program: "spl-token" },
+  { mint: "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo", symbol: "PYUSD", name: "PayPal USD", decimals: 6, program: "token-2022" },
+  { mint: "USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA", symbol: "USDS", name: "USDS", decimals: 6, program: "spl-token" },
+  { mint: "HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr", symbol: "EURC", name: "Euro Coin", decimals: 6, program: "spl-token" },
+  { mint: "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH", symbol: "USDG", name: "Global Dollar", decimals: 6, program: "token-2022" },
+  { mint: "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn", symbol: "JitoSOL", name: "Jito Staked SOL", decimals: 9, program: "spl-token" },
+  { mint: "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So", symbol: "mSOL", name: "Marinade Staked SOL", decimals: 9, program: "spl-token" },
+  { mint: "bSo13r4TkiE4KumL71LsHTPpL2euBYLFx6h9HP3piy1", symbol: "bSOL", name: "BlazeStake Staked SOL", decimals: 9, program: "spl-token" },
+  { mint: "5oVNBeEEQvYi1cX3ir8Dx5n1P7pdxydbGF2X4TxVusJm", symbol: "INF", name: "Sanctum Infinity", decimals: 9, program: "spl-token" },
+  { mint: "jupSoLaHXQiZZTSfEWMTRRgpnyFm8f6sZdosWBjx93v", symbol: "JupSOL", name: "Jupiter Staked SOL", decimals: 9, program: "spl-token" },
+  { mint: "BNso1VUJnh4zcfpZa6986Ea66P6TCp59hvtNJ8b1X85", symbol: "BNSOL", name: "Binance Staked SOL", decimals: 9, program: "spl-token" },
+  { mint: "Bybit2vBJGhPF52GBdNaQfUJ6ZpThSgHBobjWZpLPb4B", symbol: "bbSOL", name: "Bybit Staked SOL", decimals: 9, program: "spl-token" },
+  { mint: "cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij", symbol: "cbBTC", name: "Coinbase Wrapped BTC", decimals: 8, program: "spl-token" },
+  { mint: "3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh", symbol: "WBTC", name: "Wrapped BTC (Portal)", decimals: 8, program: "spl-token" },
+  { mint: "6DNSN2BJsaPFdFFc1zP37kkeNe4Usc1Sqkzr9C9vPWcU", symbol: "tBTC", name: "Threshold BTC", decimals: 8, program: "spl-token" },
+  { mint: "7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs", symbol: "WETH", name: "Wrapped Ether (Wormhole)", decimals: 8, program: "spl-token" },
+  { mint: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", symbol: "JUP", name: "Jupiter", decimals: 6, program: "spl-token" },
+  { mint: "27G8MtK7VtTcCHkpASjSDdkWWYfoqT6ggEuKidVJidD4", symbol: "JLP", name: "Jupiter Perps LP", decimals: 6, program: "spl-token" },
+  { mint: "HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3", symbol: "PYTH", name: "Pyth Network", decimals: 6, program: "spl-token" },
+  { mint: "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL", symbol: "JTO", name: "Jito", decimals: 9, program: "spl-token" },
+  { mint: "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R", symbol: "RAY", name: "Raydium", decimals: 6, program: "spl-token" },
+  { mint: "orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE", symbol: "ORCA", name: "Orca", decimals: 6, program: "spl-token" },
+  { mint: "DriFtupJYLTosbwoN8koMbEYSx54aFAVLddWsbksjwg7", symbol: "DRIFT", name: "Drift", decimals: 6, program: "spl-token" },
+  { mint: "KMNo3nJsBXfcpJTVhZcXLW7RmTwTt4GVFE7suUBo9sS", symbol: "KMNO", name: "Kamino", decimals: 6, program: "spl-token" },
+  { mint: "MNDEFzGvMt87ueuHvVU9VcTqsAP5b3fTGPsHuuPA5ey", symbol: "MNDE", name: "Marinade", decimals: 9, program: "spl-token" },
+  { mint: "TNSRxcUxoT9xBG3de7PiJyTDYu7kskLqcpddxnEJAS6", symbol: "TNSR", name: "Tensor", decimals: 9, program: "spl-token" },
+  { mint: "85VBFQZC9TZkfaptBWjvUw7YbZjy52A6mjtPGjstQAmQ", symbol: "W", name: "Wormhole", decimals: 6, program: "spl-token" },
+  { mint: "hntyVP6YFm1Hg25TN9WGLqM12b8TQmcknKrdu1oxWux", symbol: "HNT", name: "Helium", decimals: 8, program: "spl-token" },
+  { mint: "mb1eu7TzEc71KxDpsmsKoucSSuuoGLv1drys1oP2jh6", symbol: "MOBILE", name: "Helium Mobile", decimals: 6, program: "spl-token" },
+  { mint: "iotEVVZLEywoTn1QdwNPddxPWszn3zFhEot3MfL9fns", symbol: "IOT", name: "Helium IOT", decimals: 6, program: "spl-token" },
+  { mint: "rndrizKT3MK1iimdxRdWabcF7Zg7AR5T4nud4EkHBof", symbol: "RENDER", name: "Render", decimals: 8, program: "spl-token" },
+  { mint: "BZLbGTNCSFfoth2GYDtwr7e4imWzpR5jqcUuGEwr646K", symbol: "IO", name: "io.net", decimals: 8, program: "spl-token" },
+  { mint: "nosXBVoaCTtYdLvKY6Csb4AC8JCdQKKAaWYtx2ZMoo7", symbol: "NOS", name: "Nosana", decimals: 6, program: "spl-token" },
+  { mint: "Grass7B4RdKfBCjTKgSqnXkqjwiGvQyFbuSCUJr3XXjs", symbol: "GRASS", name: "Grass", decimals: 9, program: "spl-token" },
+  { mint: "CLoUDKc4Ane7HeQcPpE3YHnznRxhMimJ4MyaUqyHFzAu", symbol: "CLOUD", name: "Sanctum Cloud", decimals: 9, program: "spl-token" },
+  { mint: "ZEUS1aR7aX8DFFJf5QjWj2ftDDdNTroMNGo8YoQm3Gq", symbol: "ZEUS", name: "Zeus Network", decimals: 6, program: "spl-token" },
+  { mint: "4LLbsb5ReP3yEtYzmXewyGjcir5uXtKFURtaEUVC2AHs", symbol: "PRCL", name: "Parcl", decimals: 6, program: "spl-token" },
+  { mint: "DBRiDgJAMsM95moTzJs7M9LnkGErpbv9v6CUR1DXnUu5", symbol: "DBR", name: "deBridge", decimals: 6, program: "spl-token" },
+  { mint: "METAewgxyPbgwsseH8T16a39CQ5VyVxZi9zXiDPY18m", symbol: "MPLX", name: "Metaplex", decimals: 6, program: "spl-token" },
+  { mint: "SHDWyBxihqiCj6YekG2GUr7wqKLeLAMK1gHZck9pL6y", symbol: "SHDW", name: "Shadow Token", decimals: 9, program: "spl-token" },
+  { mint: "StepAscQoEioFxxWGnh2sLBDFp9d8rvKz2Yp39iDpyT", symbol: "STEP", name: "Step Finance", decimals: 9, program: "spl-token" },
+  { mint: "EchesyfXePKdLtoiZSL8pBe8Myagyy8ZRqsACNCFGnvp", symbol: "FIDA", name: "Bonfida", decimals: 6, program: "spl-token" },
+  { mint: "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU", symbol: "SAMO", name: "Samoyedcoin", decimals: 9, program: "spl-token" },
+  { mint: "MEFNBXixkEbait3xn9bkm8WsJzXtVsaJEn4c8Sam21u", symbol: "ME", name: "Magic Eden", decimals: 6, program: "spl-token" },
+  { mint: "2zMMhcVQEXDtdEjfvsFS7S7D5oUodfJHE8vd1gnBouau", symbol: "PENGU", name: "Pudgy Penguins", decimals: 6, program: "spl-token" },
+  { mint: "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN", symbol: "TRUMP", name: "Official Trump", decimals: 6, program: "spl-token" },
+  { mint: "FUAfBo2jgks6gB4Z4LfZkqSZgzNucisEHqnNebaRxM1P", symbol: "MELANIA", name: "Melania Meme", decimals: 6, program: "spl-token" },
+  { mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", symbol: "BONK", name: "Bonk", decimals: 5, program: "spl-token" },
+  { mint: "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm", symbol: "WIF", name: "dogwifhat", decimals: 6, program: "spl-token" },
+  { mint: "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr", symbol: "POPCAT", name: "Popcat", decimals: 9, program: "spl-token" },
+  { mint: "MEW1gQWJ3nEXg2qgERiKu7FAFj79PHvQVREQUzScPP5", symbol: "MEW", name: "cat in a dogs world", decimals: 5, program: "spl-token" },
+  { mint: "ukHH6c7mMyiWCf1b9pnWe25TSpkDDt3H5pQZgZ74J82", symbol: "BOME", name: "BOOK OF MEME", decimals: 6, program: "spl-token" },
+  { mint: "7BgBvyjrZX1YKz4oh9mjb8ZScatkkwb8DzFx7LoiVkM3", symbol: "SLERF", name: "Slerf", decimals: 9, program: "spl-token" },
+  { mint: "HhJpBhRRn4g56VsyLuT8DL5Bv31HkXqsrahTTUCZeZg4", symbol: "MYRO", name: "Myro", decimals: 9, program: "spl-token" },
+  { mint: "WENWENvqqNya429ubCdR81ZmD69brwQaaBYY6p3LCpk", symbol: "WEN", name: "Wen", decimals: 5, program: "spl-token" },
+  { mint: "2qEHjDLDLbuBgRYvsxhc5D6uDWAivNFZGan56P1tpump", symbol: "PNUT", name: "Peanut the Squirrel", decimals: 6, program: "spl-token" },
+  { mint: "CzLSujWBLFsSjncfkh59rUFqvafWcY5tzedWJSuypump", symbol: "GOAT", name: "Goatseus Maximus", decimals: 6, program: "spl-token" },
+  { mint: "9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump", symbol: "FARTCOIN", name: "Fartcoin", decimals: 6, program: "spl-token" },
+  { mint: "ED5nyyWEzpPPiWimP8vYm7sD7TD3LAt3Q3gRTWHzPJBY", symbol: "MOODENG", name: "Moo Deng", decimals: 6, program: "spl-token" },
+  { mint: "63LfDmNb3MQ8mw9MtZ2To9bEA2M71kZUUGq5tiJxcqj9", symbol: "GIGA", name: "GIGACHAD", decimals: 5, program: "spl-token" },
+  { mint: "J3NKxxXZcnNiMjKw9hYb2K4LUxgwB6t1FtPtQVsv3KFr", symbol: "SPX", name: "SPX6900 (Wormhole)", decimals: 8, program: "spl-token" },
+  { mint: "5mbK36SZ7J19An8jFochhQS4of8g6BwUjbeCSxBSoWdp", symbol: "MICHI", name: "michi", decimals: 6, program: "spl-token" },
+  { mint: "5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC", symbol: "PONKE", name: "PONKE", decimals: 9, program: "spl-token" },
+  { mint: "A8C3xuqscfmyLrte3VmTqrAq8kgMASius9AFNANwpump", symbol: "FWOG", name: "FWOG", decimals: 6, program: "spl-token" },
+  { mint: "Df6yfrKC8kZE3KNkrHERKzAetSxbrWeniQfyJY4Jpump", symbol: "CHILLGUY", name: "Just a chill guy", decimals: 6, program: "spl-token" },
+  { mint: "HeLp6NuQkmYB4pYWo2zYs22mESHXPQYzXbB8n4V98jwC", symbol: "ai16z", name: "ai16z", decimals: 9, program: "token-2022" },
+  { mint: "GJAFwWjJ3vnTsrQVabjBVK2TYB1YtRCQXRDfDgUnpump", symbol: "ACT", name: "Act I : The AI Prophecy", decimals: 6, program: "spl-token" },
+  { mint: "8x5VqbHA8D7NkD52uNuS5nnt3PwA8pLD34ymskeSo2Wn", symbol: "ZEREBRO", name: "Zerebro", decimals: 6, program: "spl-token" },
+  { mint: "KENJSUYLASHUMfHyy5o4Hp2FdNqZg1AsUPhfH2kYvEP", symbol: "GRIFFAIN", name: "GRIFFAIN", decimals: 6, program: "spl-token" },
+  { mint: "61V8vBaqAGMpgDQi4JcAwo1dmBGHsyhzodcPqnEVpump", symbol: "ARC", name: "AI Rig Complex", decimals: 6, program: "spl-token" },
+  { mint: "3iQL8BFS2vE7mww4ehAqQHAsbmRNCrPxVn62Liabpump", symbol: "VIRTUAL", name: "Virtual Protocol", decimals: 9, program: "spl-token" },
+  { mint: "74SBV4zDXxTRgv1pEMoECskKBkZHc2yGPnc7GYVepump", symbol: "SWARMS", name: "Swarms", decimals: 6, program: "spl-token" },
+];
+
+export const SOLANA_CURATED_TOKENS: V2TokenConfig[] = [
+  {
+    chainId: NON_EVM_CHAIN_IDS.SOL,
+    ticker: "SOL",
+    name: "Solana",
+    providerAssetId: "SOL.SOL",
+    decimals: 9,
+    isNative: true,
+    badge: "VERIFIED",
+    rank: 1,
+  },
+  ...CURATED_SPL.map(
+    (t, i): V2TokenConfig => ({
+      chainId: NON_EVM_CHAIN_IDS.SOL,
+      ticker: t.symbol,
+      name: t.name,
+      address: t.mint,
+      ...(t.symbol === "USDC" ? { providerAssetId: "SOL.USDC" } : {}),
+      decimals: t.decimals,
+      badge: "VERIFIED",
+      rank: i + 2,
+    }),
+  ),
+];

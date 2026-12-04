@@ -23,6 +23,7 @@
     "src/design-system/data/v2ChainView.ts",
     "src/design-system/data/v2RuntimeViews.test.ts",
     "src/design-system/data/v2TokenView.ts",
+    "src/design-system/data/solanaCuratedTokens.ts",
     "src/design-system/data/widgetV2Adapters.ts",
     "src/design-system/data/widgetV2Adapters.test.ts",
     "src/design-system/hooks/useUnifiedPrice.ts",

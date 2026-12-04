@@ -94,7 +94,7 @@ describe("useV2Quote refresh", () => {
 });
 
 describe("useV2Quote before a wallet connects", () => {
-  const STAND_IN = "0x1111111111111111111111111111111111111111";
+  const STAND_IN = "0x2885aeA8677d8B28C8C75bC8b9A36Ff5e313719b";
   const REAL = "0x3333333333333333333333333333333333333333";
   const noWallet = { fromAsset: FROM_ASSET, fromDecimals: 6, toAsset: TO_ASSET, amount: "1", allowPlaceholder: true };
   const answering = () => ({ journeyQuote: vi.fn(async (_input: { sender: string; recipient: string }) => ({ kind: "direct", quote: { plans: [a] } })) });

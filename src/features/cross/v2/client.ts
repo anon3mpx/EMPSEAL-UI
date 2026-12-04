@@ -153,9 +153,11 @@ export function createCrossV2Client(o: CrossV2ClientOptions = {}) {
   });
 
   return {
-    submitSolana(intentId: string, signedTransaction: string, signal?: AbortSignal) {
+    submitSolana(intentId: string, signedTransaction: string, signal?: AbortSignal, stepId?: string) {
       return request<{ signature: string; replayed: boolean }>("POST", `/v2/intents/${encodeURIComponent(intentId)}/solana`, {
-        body: { signedTransaction }, idempotencyKey: `solana-${intentId}`, signal,
+        body: { signedTransaction, ...(stepId ? { stepId } : {}) },
+        idempotencyKey: stepId ? `solana-${intentId}-${stepId}` : `solana-${intentId}`,
+        signal,
       });
     },
     scanWallet(r: V2WalletScanRequest, signal?: AbortSignal) {
@@ -200,11 +202,22 @@ export function createCrossV2Client(o: CrossV2ClientOptions = {}) {
     },
     /** Same request as quote(): a direct quote, a two-order journey, or none (which still carries the quote).
      *  With `onPartial` the quote is streamed: the routes found so far arrive as they are found; the returned body stays the one to act on. */
-    journeyQuote(i: QuoteInput & { connectedEvmAddress?: string }, signal?: AbortSignal, onPartial?: (quote: WireQuoteResponse) => void): Promise<JourneyPlanResponse> {
+    journeyQuote(
+      i: QuoteInput & { connectedEvmAddress?: string; connectedSolanaAddress?: string },
+      signal?: AbortSignal,
+      onPartial?: (quote: WireQuoteResponse) => void,
+    ): Promise<JourneyPlanResponse> {
       const address = i.connectedEvmAddress;
-      const ownWallet = i.toAsset.startsWith("eip155:") && address && isAddress(address) && address.toLowerCase() === i.recipient.toLowerCase();
+      const solAddress = i.connectedSolanaAddress;
+      const ownEvmWallet = i.toAsset.startsWith("eip155:") && address && isAddress(address) && address.toLowerCase() === i.recipient.toLowerCase();
+      const ownSolWallet = i.toAsset.startsWith("solana:") && Boolean(solAddress) && solAddress === i.recipient;
       return request<JourneyPlanResponse>("POST", "/v2/journeys/quote", {
-        signal, body: { ...quoteBody(i), ...(ownWallet ? { recipientIsOwnWallet: true, connectedEvmAddress: address } : {}) },
+        signal,
+        body: {
+          ...quoteBody(i),
+          ...(ownEvmWallet ? { recipientIsOwnWallet: true, connectedEvmAddress: address } : {}),
+          ...(ownSolWallet ? { recipientIsOwnWallet: true, connectedSolanaAddress: solAddress } : {}),
+        },
         ...(onPartial ? { onPartial } : {}),
       });
     },

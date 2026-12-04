@@ -13,8 +13,11 @@ export interface CheckedOffer {
 
 const RAIL_NAMES: Record<string, string> = {
   cctp: "CCTP",
+  "cctp-direct": "CCTP Direct",
   "cctp-from-solana": "CCTP from Solana",
   "cctp-solana": "CCTP to Solana",
+  "direct-dex": "Uniswap V4/V3",
+  empseal: "EMPX Aggregator",
   jupiter: "Swap on Solana via Jupiter",
   ccip: "CCIP",
   axelar: "Axelar",

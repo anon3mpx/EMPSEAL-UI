@@ -78,6 +78,15 @@ describe("chooseRoute", () => {
     const sub = offer("s1", "ccip", "5");
     expect(chooseRoute([], [], [sub], "s1").chosen).toBe(sub);
   });
+
+  it("marks a substitute pick, whose plan says isRequested for its own token, as a substitute; a main route is not", () => {
+    const p = offer("p1", "cctp", "990000");
+    const sub = offer("s1", "cctp", "5");
+    expect(sub.offer.execution.plan.delivers.isRequested).toBe(true);
+    expect(chooseRoute([], [], [sub], "s1").isSubstitute).toBe(true);
+    expect(chooseRoute([p], [], [sub], "p1").isSubstitute).toBe(false);
+    expect(chooseRoute([p], [], [sub], null).isSubstitute).toBe(false);
+  });
 });
 
 describe("chooseRoute while a pick is pinned", () => {

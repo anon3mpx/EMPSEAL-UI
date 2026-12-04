@@ -24,6 +24,7 @@ export interface V2QuoteInput {
   sourceAddress?: string;
   recipient?: string;
   connectedEvmAddress?: string;
+  connectedSolanaAddress?: string;
   /** Stops the expiry re-quote (confirm modal open, or executing). */
   paused?: boolean;
   /** No wallet yet: price routes with stand-in addresses (the result is indicative only). */
@@ -71,6 +72,8 @@ export interface V2QuoteState {
   refreshing: boolean;
   /** The routes on screen were priced with stand-in addresses: show them, never review or commit them. */
   indicative: boolean;
+  /** Advisory slippage recommendation in bps returned by the backend diagnostics, if present. */
+  recommendedSlippageBps?: number | null;
   refresh: () => void;
 }
 
@@ -112,6 +115,7 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
   const [forNewInput, setForNewInput] = useState(false);
   const [streaming, setStreaming] = useState(false);
   const [indicative, setIndicative] = useState(false);
+  const [recommendedSlippageBps, setRecommendedSlippageBps] = useState<number | null>(null);
   const shownKey = useRef<string | null>(null);
   const [nonce, setNonce] = useState(0);
   const hasOffers = useRef(false);
@@ -120,7 +124,7 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
   const latencyMs = useRef(0);
   hasOffers.current = offers.length > 0 || withheld.length > 0;
 
-  const { fromAsset, fromDecimals, toAsset, amount, recipient, connectedEvmAddress, paused, allowPlaceholder } = input;
+  const { fromAsset, fromDecimals, toAsset, amount, recipient, connectedEvmAddress, connectedSolanaAddress, paused, allowPlaceholder } = input;
   const fromChainId = chainIdOfCaip2(fromAsset.split("/")[0]);
   const toChainId = chainIdOfCaip2(toAsset.split("/")[0]);
   const realSender = (isNonEvmChain(fromChainId) ? input.sourceAddress : input.sender)?.trim();
@@ -135,6 +139,7 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
     setUnfunded(null);
     setNoneReason(null);
     setTwoHop(null);
+    setRecommendedSlippageBps(null);
   };
 
   useEffect(() => {
@@ -162,7 +167,7 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
     }
     const ctl = new AbortController();
     // Show the fetch at once (not after the typing pause): the offers on screen are for the previous input until the new quote lands.
-    const key = [fromAsset, fromDecimals, toAsset, base.toString(), sender, to, connectedEvmAddress].join("|");
+    const key = [fromAsset, fromDecimals, toAsset, base.toString(), sender, to, connectedEvmAddress, connectedSolanaAddress].join("|");
     setForNewInput(key !== shownKey.current);
     setState(hasOffers.current ? "refreshing" : "loading");
     inFlight.current = true;
@@ -193,7 +198,11 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
       };
       try {
         const res = await client.journeyQuote(
-          { fromAsset, amount: base.toString(), decimals: fromDecimals, toAsset, sender: sender!, recipient: to!, maxTier: 3, ...(connectedEvmAddress ? { connectedEvmAddress } : {}) },
+          {
+            fromAsset, amount: base.toString(), decimals: fromDecimals, toAsset, sender: sender!, recipient: to!, maxTier: 3,
+            ...(connectedEvmAddress ? { connectedEvmAddress } : {}),
+            ...(connectedSolanaAddress ? { connectedSolanaAddress } : {}),
+          },
           ctl.signal,
           onPartial,
         );
@@ -226,9 +235,13 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
         setNoneReason(res.kind === "none" ? res.reason : null);
         setTwoHop(
           res.kind === "two_hop"
-            ? { viaChain: res.via.chain, viaAsset: res.via.asset, journey: res.journey, quote: res, check: checkTwoHop(res, { fromAsset, amount: base.toString(), toAsset, sender: sender!, recipient: to!, connectedEvmAddress, now }) }
+            ? {
+                viaChain: res.via.chain, viaAsset: res.via.asset, journey: res.journey, quote: res,
+                check: checkTwoHop(res, { fromAsset, amount: base.toString(), toAsset, sender: sender!, recipient: to!, connectedEvmAddress, connectedSolanaAddress, now }),
+              }
             : null,
         );
+        setRecommendedSlippageBps(typeof q.diagnostics?.recommendedSlippageBps === "number" ? q.diagnostics.recommendedSlippageBps : null);
         setDegraded(q.degraded === true);
         setIssuedAt(Date.now());
         setValidMs(Number.isFinite(firstExpiry) ? Math.min(REFRESH_MAX_MS, Math.max(0, firstExpiry * 1000 - Date.now())) : REFRESH_MAX_MS);
@@ -262,7 +275,7 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
       ctl.abort();
       clearTimeout(timer);
     };
-  }, [client, fromAsset, fromDecimals, toAsset, amount, sender, realSender, recipient, input.sender, allowPlaceholder, connectedEvmAddress, fromChainId, toChainId, nonce, describeError]);
+  }, [client, fromAsset, fromDecimals, toAsset, amount, sender, realSender, recipient, input.sender, allowPlaceholder, connectedEvmAddress, connectedSolanaAddress, fromChainId, toChainId, nonce, describeError]);
 
   // Expiry re-quote: never while the user is reviewing or signing (the confirm modal has its own refresh), or while streaming.
   useEffect(() => {
@@ -280,5 +293,5 @@ export function useV2Quote(client: CrossV2Client, input: V2QuoteInput, describeE
   }, [paused, state, failures]);
 
   const refresh = useCallback(() => { if (!inFlight.current) setNonce((n) => n + 1); }, []);
-  return { refreshing: state === "refreshing", state, offers, gasTopUp, withheld, substitutes, belowMinimum, unfunded, noneReason, twoHop, degraded, issuedAt, validMs, error, forNewInput, streaming, indicative, refresh };
+  return { refreshing: state === "refreshing", state, offers, gasTopUp, withheld, substitutes, belowMinimum, unfunded, noneReason, twoHop, degraded, issuedAt, validMs, error, forNewInput, streaming, indicative, recommendedSlippageBps, refresh };
 }
