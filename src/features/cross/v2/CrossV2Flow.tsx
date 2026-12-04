@@ -125,7 +125,8 @@ export default function CrossV2Flow() {
   const offered = quote.twoHop, twoHopOffer = offered?.quote.tail !== "swap" || (destinationOwnsSwapTail && !quote.forNewInput && offered.check.ok) ? offered : null;
   const [pickedTwoHop, setPickedTwoHop] = useState<string | null>(null);
   const twoHopKey = twoHopOffer ? `${twoHopOffer.viaChain}|${twoHopOffer.viaAsset}|${twoHopOffer.quote.tail ?? ""}` : null;
-  const twoHop = !chosen && twoHopOffer?.check.ok && twoHopKey === pickedTwoHop ? twoHopOffer : null;
+  // Auto-select a verified two-step route when no direct or substitute route is chosen so the user immediately sees the output and steps.
+  const twoHop = !chosen && twoHopOffer?.check.ok && (pickedTwoHop === null || twoHopKey === pickedTwoHop) ? twoHopOffer : null;
   const checkedPlan = chosen?.check.plan ?? twoHop?.check.hop1?.plan;
   const walletAction = nextWalletAction(requiredWallets(fromChain.id, toChain.id, {
     phase: checkedPlan ? "review" : "quote", sourceAction: checkedPlan ? sourceActionForSteps(checkedPlan.steps) : undefined,
@@ -175,7 +176,14 @@ export default function CrossV2Flow() {
       chosen
         ? selectedOfferView(chosen.offer.journey, railNameOf(chosen.offer), ticker, priceOf, chosen.offer.sponsoredRelayerFee)
         : twoHop
-          ? selectedOfferView(twoHop.journey, `Two orders via ${viaName}`, ticker, priceOf)
+          ? selectedOfferView(
+              twoHop.journey,
+              twoHop.quote.tail === "swap"
+                ? `${railDisplayName(twoHop.quote.execution.hop1.plan.compiled.rail)} + ${railDisplayName(twoHop.quote.execution.hop2Preview.plan.compiled.rail)} (2 steps)`
+                : `Two orders via ${viaName}`,
+              ticker,
+              priceOf,
+            )
           : null,
     [chosen, twoHop, viaName, ticker, priceOf],
   );
@@ -353,7 +361,7 @@ export default function CrossV2Flow() {
       : chosenAssessment
         ? `${quote.offers.length ? "This route did not pass the automatic value check" : "No route passed the automatic value check. Compare the routes and pick one"}. Selected: ${offerValueOf(chosen.offer, ticker)?.note ?? chosenAssessment.label}. Reviewing it accepts this.`
         : delivers?.fallback
-          ? `If the swap on arrival cannot meet the minimum, you receive at least ${formatUnitsShort({ amount: delivers.fallback.minAmount, decimals: chosen.offer.journey.expectedOutput.decimals })} ${ticker(delivers.fallback.asset)} instead.`
+          ? `If the swap on arrival cannot meet the minimum, you receive at least ${formatUnitsShort({ amount: delivers.fallback.minAmount, decimals: assetInfo(delivers.fallback.asset)?.decimals ?? 6 })} ${ticker(delivers.fallback.asset)} instead.`
           : chosen.offer.journey.outputGuarantee === "estimate_only"
             ? "This route only estimates the output: there is no guaranteed minimum."
             : undefined;
@@ -375,8 +383,10 @@ export default function CrossV2Flow() {
       ? // The server's own reason text is for integrators: say what the user can do instead.
         quote.substitutes.length
         ? `No route delivers ${toToken?.ticker ?? "this token"} right now. The routes below deliver another token instead.`
-        : quote.twoHop || quote.belowMinimum.length
-          ? "No automatic route: see the options below."
+        : twoHop
+          ? undefined
+          : quote.twoHop || quote.belowMinimum.length
+            ? "No automatic route: see the options below."
           : unfundedOut
             ? `${sourceBalance ? `This wallet holds ${fromBalanceNum.toLocaleString(undefined, { maximumFractionDigits: 6 })} ${fromToken?.ticker ?? ""}, less` : "This wallet holds less"} than this swap needs. It would give about ${unfundedOut} ${toToken?.ticker ?? ""} (${railDisplayName(quote.unfunded!.rail)}): add funds to the wallet, then refresh to swap.`
             : "No route is available for this transfer right now."
