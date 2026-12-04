@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { CrossV2Client } from "./client";
 import { intentKindOf, performSteps, type ExecuteOptions, type WalletPort } from "./execute";
 import type { SolanaWalletPort } from "./solanaWallet";
-import { checkSecondOrder } from "./journeyCheck";
+import { TAIL_SWAP_RAILS, checkSecondOrder } from "./journeyCheck";
 import { forgetJourney, type StoredJourney } from "./journeyStore";
 import { checkOffer, checkPlan, planToExecute } from "./planCheck";
 import type { JourneyDetail, TwoHopQuote, WirePlan } from "./types";
@@ -124,16 +124,21 @@ export function useV2Journey(
         const first = action === "sign_hop1";
         const recipient = want.tail === "swap" || !first ? want.recipient : want.sender;
         const signer = first || want.tail !== "swap" ? want.sender : want.recipient;
+        const isSolanaOrder = p.journey.from.asset.startsWith("solana:");
         const nativeFirst = first && !p.journey.from.asset.startsWith("eip155:");
-        if (!nativeFirst && wallet?.address.toLowerCase() !== signer.toLowerCase())
+        if (isSolanaOrder) {
+          if (solanaWallet?.publicKey() !== signer)
+            throw new Error("Connect the Solana wallet that owns this order before signing.");
+        } else if (!nativeFirst && wallet?.address.toLowerCase() !== signer.toLowerCase()) {
           throw new Error("Connect the wallet that owns this order before signing.");
+        }
         const now = Math.floor(Date.now() / 1000);
         const check = first
           ? checkPlan(p, { fromAsset: p.journey.from.asset, amount: p.journey.from.amount, toAsset: p.journey.toAsset, sender: signer, recipient, now })
           : checkSecondOrder(d, { ...want, sender: signer, now });
         if (!check.ok || !check.plan || !d.next) throw new Error(`This order can't be signed: ${check.problems[0]}`);
         await performSteps(client, d.next.intentId, intentKindOf(check.plan), check.plan, check.sourceChainId!, wallet, {
-          sender: signer, solanaWallet: first ? solanaWallet : undefined,
+          sender: signer, solanaWallet: isSolanaOrder || first ? solanaWallet : undefined,
           onStep: (id, phase) => setStepNote(phase === "wallet" ? `Confirm in your wallet (${id})` : phase === "confirming" ? `Waiting for confirmation (${id})` : null),
         });
       }),
@@ -155,7 +160,7 @@ export function useV2Journey(
         const checked = (res.plans ?? []).map((offer) => ({ offer, check: checkOffer(offer, ctx) }));
         // nothing passed the value check: a held-back offer, shown with its label, which accepting the new terms accepts
         const held = (res.withheld ?? []).map((offer) => ({ offer, check: checkOffer(offer, { ...ctx, allowHeldBack: true }) }));
-        const best = [...checked, ...held].find((o) => o.check.ok && ((want.tail === "swap") === (o.check.plan?.compiled.rail === "empseal"))) ?? null;
+        const best = [...checked, ...held].find((o) => o.check.ok && ((want.tail === "swap") === TAIL_SWAP_RAILS.has(o.check.plan?.compiled.rail ?? ""))) ?? null;
         if (!best) throw new Error("No new terms are available for the second order right now. Your funds stay in your wallet; try again later.");
         setNewTerms(best);
       }),
@@ -172,7 +177,11 @@ export function useV2Journey(
     [client, journeyId, newTerms, run],
   );
 
-  const canSignSwap = want?.tail === "swap" && wallet?.address.toLowerCase() === want.recipient.toLowerCase();
+  const canSignSwap =
+    want?.tail === "swap" &&
+    (want.toAsset.startsWith("solana:")
+      ? solanaWallet?.publicKey() === want.recipient
+      : wallet?.address.toLowerCase() === want.recipient.toLowerCase());
   return { detail, busy, stepNote, error, newTerms, signNext, fetchNewTerms, acceptNewTerms, canSignSwap };
 }
 

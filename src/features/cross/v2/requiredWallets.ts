@@ -11,7 +11,7 @@ interface WalletRequirements {
   source: ChainKind;
   sourceAction: WalletAction;
   destination: ChainKind;
-  destinationAction: "address" | "evm-sign";
+  destinationAction: "address" | "evm-sign" | "solana-sign-only";
 }
 type WalletState = Pick<CrossAddressState, "source" | "sourceAddress" | "destination" | "recipient" | "canConnect">;
 type NextAction = { kind: "connect-source" | "enter-source" | "connect-destination" | "enter-destination" | "ready"; label: string };
@@ -37,7 +37,7 @@ export function requiredWallets(fromChainId: number, toChainId: number, opts: {
     fromChainId, toChainId, source, destination,
     // Even EVM deposit steps are sent by the EVM executor, not paid externally.
     sourceAction: source === "evm" ? "evm-sign" : (opts.phase === "review" ? opts.sourceAction : undefined) ?? "address",
-    destinationAction: opts.destinationSwap ? "evm-sign" : "address",
+    destinationAction: opts.destinationSwap ? (destination === "solana" ? "solana-sign-only" : "evm-sign") : "address",
   };
 }
 
@@ -60,7 +60,7 @@ export function nextWalletAction(req: WalletRequirements, wallets: WalletState):
     || (req.source === req.destination && req.destinationAction === "address" ? wallets.sourceAddress : undefined);
   if (!meets(req.toChainId, req.destination, req.destinationAction, recipient, wallets.destination)) {
     const name = v2ChainById(req.toChainId)?.name ?? req.destination;
-    return req.destinationAction === "evm-sign" && wallets.canConnect("destination")
+    return req.destinationAction !== "address" && wallets.canConnect("destination")
       ? { kind: "connect-destination", label: `Connect ${name} wallet` }
       : { kind: "enter-destination", label: `Add recipient on ${name}` };
   }

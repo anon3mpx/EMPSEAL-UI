@@ -31,14 +31,15 @@ export function useV2TwoHopFlow(client: CrossV2Client, sender: string | undefine
   const commitKeys = useRef(new Map<string, string>());
 
   const walletAddress = wallet?.address;
+  const solanaAddress = solanaWallet?.publicKey();
   // A swap tail is listed under the wallet that will sign it, not a pasted refund address.
   useEffect(() => {
     if (stored) return;
-    const owners = [...new Set([walletAddress, sender])];
+    const owners = [...new Set([walletAddress, solanaAddress, sender])];
     const found = owners.flatMap((address) => address ? openJourneys(address).map((entry) => ({ address, entry })) : [])
       .sort((a, b) => b.entry.createdAt - a.entry.createdAt)[0];
     if (found) { setStored(found.entry); setOwner(found.address); }
-  }, [sender, walletAddress]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sender, walletAddress, solanaAddress]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const want = useMemo(
     () => (owner && stored ? { sender: stored.sender ?? owner, toAsset: stored.toAsset, recipient: stored.recipient, tail: stored.tail, viaAsset: stored.viaAsset, historyOwner: owner } : null),
@@ -51,7 +52,9 @@ export function useV2TwoHopFlow(client: CrossV2Client, sender: string | undefine
       if (!sender) return "Connect a wallet or enter a source address first.";
       if (req.fromAsset.startsWith("eip155:") && wallet?.address.toLowerCase() !== sender.toLowerCase())
         return "Connect the wallet that owns the first order.";
-      const check = checkTwoHop(t.quote, { ...req, sender, connectedEvmAddress: wallet?.address, now: Math.floor(Date.now() / 1000) });
+      const check = checkTwoHop(t.quote, {
+        ...req, sender, connectedEvmAddress: wallet?.address, connectedSolanaAddress: solanaWallet?.publicKey(), now: Math.floor(Date.now() / 1000),
+      });
       if (!check.ok || !check.hop1?.plan) return `This route can no longer be signed: ${check.problems[0]}. Refresh the quote.`;
       const hop1 = t.quote.execution.hop1.plan;
       const key = `${hop1.hash}:${t.quote.execution.hop2Preview.plan.hash}`;

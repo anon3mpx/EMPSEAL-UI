@@ -96,7 +96,8 @@ export default function CrossV2Flow() {
   const solanaAddress = isSolana ? quoteSender : undefined;
   const recipientOrSender = wallets.recipient ?? "";
   const destinationSigner = wallets.destination?.actions.includes("evm-sign") ? wallets.destination.address : undefined;
-  const accountKey = JSON.stringify([fromChain.id, toChain.id, quoteSender, walletDisplay?.address, walletDisplay?.providerId, walletDisplay?.actions, recipientOrSender, destinationSigner]);
+  const destinationSolanaSigner = wallets.destination?.actions.includes("solana-sign-only") ? wallets.destination.address : undefined;
+  const accountKey = JSON.stringify([fromChain.id, toChain.id, quoteSender, walletDisplay?.address, walletDisplay?.providerId, walletDisplay?.actions, recipientOrSender, destinationSigner, destinationSolanaSigner]);
   const [reviewKey, setReviewKey] = useState<string | null>(null);
   const showConfirm = reviewKey === accountKey;
   useEffect(() => { setReviewKey(null); }, [accountKey]);
@@ -107,7 +108,7 @@ export default function CrossV2Flow() {
     {
       fromAsset, fromDecimals: fromToken?.decimals ?? 18, toAsset, amount: fromAmount,
       sender: sourceIsNative ? undefined : quoteSender, sourceAddress: sourceIsNative ? quoteSender : undefined,
-      recipient: recipientOrSender, connectedEvmAddress: destinationSigner, paused: showConfirm || executing,
+      recipient: recipientOrSender, connectedEvmAddress: destinationSigner, connectedSolanaAddress: destinationSolanaSigner, paused: showConfirm || executing,
       // No wallet or recipient yet: price routes with stand-ins; connecting requotes with the real addresses.
       allowPlaceholder: !quoteSender || !recipientOrSender,
     },
@@ -116,8 +117,12 @@ export default function CrossV2Flow() {
   const [pickedPlanId, setPickedPlanId] = useState<string | null>(null);
   const [showRouteSheet, setShowRouteSheet] = useState(false);
   // Nothing is blocked (owner decision 2026-11-24): a held-back route is shown with its value and the user may pick it; its label is accepted at commit.
-  const { chosen, chosenAssessment, humanAcceptance } = chooseRoute(quote.offers, quote.withheld, quote.substitutes.flatMap((s) => s.offers), pickedPlanId);
-  const offered = quote.twoHop, twoHopOffer = offered?.quote.tail !== "swap" || (destinationSigner?.toLowerCase() === recipientOrSender.toLowerCase() && !quote.forNewInput && offered.check.ok) ? offered : null;
+  const { chosen, chosenAssessment, humanAcceptance, isSubstitute } = chooseRoute(quote.offers, quote.withheld, quote.substitutes.flatMap((s) => s.offers), pickedPlanId);
+  const destinationOwnsSwapTail =
+    toAsset.startsWith("solana:")
+      ? Boolean(destinationSolanaSigner && destinationSolanaSigner === recipientOrSender)
+      : Boolean(destinationSigner && destinationSigner.toLowerCase() === recipientOrSender.toLowerCase());
+  const offered = quote.twoHop, twoHopOffer = offered?.quote.tail !== "swap" || (destinationOwnsSwapTail && !quote.forNewInput && offered.check.ok) ? offered : null;
   const [pickedTwoHop, setPickedTwoHop] = useState<string | null>(null);
   const twoHopKey = twoHopOffer ? `${twoHopOffer.viaChain}|${twoHopOffer.viaAsset}|${twoHopOffer.quote.tail ?? ""}` : null;
   const twoHop = !chosen && twoHopOffer?.check.ok && twoHopKey === pickedTwoHop ? twoHopOffer : null;
@@ -129,13 +134,13 @@ export default function CrossV2Flow() {
   // An indicative quote (stand-in addresses) is for looking only: never review it.
   const walletsReady = walletAction.kind === "ready" && !quote.indicative;
   useEffect(() => { if (!walletsReady) setReviewKey(null); }, [walletsReady]);
-  const viaName = twoHop ? (corridors.sources.find((c) => `eip155:${c.id}` === twoHop.viaChain)?.name ?? twoHop.viaChain) : "";
+  const viaName = twoHop ? (v2ChainById(chainIdOfCaip2(twoHop.viaChain) ?? NaN)?.name ?? twoHop.viaChain) : "";
   const journeyFlow = useV2TwoHopFlow(client, quoteSender, port, errText, wallets.solanaWallet), storedJourney = journeyFlow.stored;
   const chosenToAsset = chosen?.offer.execution.plan.journey.toAsset ?? toAsset;
   const delivers = chosen?.offer.execution.plan.delivers;
   // the output field shows what the chosen route really delivers (a substitute delivers another token than the one picked)
   // (only a substitute: a route for the requested token keeps the picked token, also while a re-quote for a new pick is in flight)
-  const outToken = outputTokenOf(toChainId, toToken, delivers && !delivers.isRequested ? delivers.asset : undefined);
+  const outToken = outputTokenOf(toChainId, toToken, delivers && isSubstitute ? delivers.asset : undefined);
   const [gasEnabled, setGasEnabled] = useState(true);
   const gas = quote.gasTopUp?.offer;
   const primaryPlan = chosen?.offer.execution.plan;
@@ -343,7 +348,7 @@ export default function CrossV2Flow() {
   // What the user must know before signing the chosen route, in the order it matters (also shown in the confirm modal).
   const routeWarning = !chosen
     ? undefined
-    : delivers && !delivers.isRequested
+    : delivers && isSubstitute
       ? `This route delivers ${ticker(delivers.asset)}, not ${toToken?.ticker ?? "the token you picked"}.`
       : chosenAssessment
         ? `${quote.offers.length ? "This route did not pass the automatic value check" : "No route passed the automatic value check. Compare the routes and pick one"}. Selected: ${offerValueOf(chosen.offer, ticker)?.note ?? chosenAssessment.label}. Reviewing it accepts this.`

@@ -4,6 +4,7 @@ import { getV2Chain, type V2ChainConfig } from "../../../design-system/data/v2Ch
 import { getTokensForChain, type V2TokenConfig } from "../../../design-system/data/v2TokenView";
 import { CROSS_V2_CHAINS } from "./config";
 import { catalogChain, catalogHasChain, catalogNativeCoin, catalogRoutesAsset, catalogTokens } from "./catalog";
+import { DIRECT_DEX_ROUTERS } from "./deployments";
 import { addressValidFor, caip2OfChainId, chainIdOfCaip2, nativeAssetOf } from "./nonEvm";
 import { isNonEvmChain, NON_EVM_CHAIN_IDS } from "@/lib/wallet/chainKind";
 
@@ -37,9 +38,12 @@ const HEX_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const isNativeToken = (t: Pick<V2TokenConfig, "isNative" | "address">) =>
   Boolean(t.isNative) || !t.address || /^0x0{40}$/i.test(t.address) || /^0xe{40}$/i.test(t.address);
 
-/** A chain with no EMPX aggregator (and not Solana, where Jupiter swaps any mint) can only move what a rail carries: offer just those tokens once the server's list loaded. */
+/** A chain with no EMPX aggregator or DirectDex Universal Router (and not Solana, where Jupiter swaps any mint) can only move what a rail carries. */
 const railOnly = (chainId: number) =>
-  chainId !== NON_EVM_CHAIN_IDS.SOL && catalogHasChain(chainId) && v2ChainById(chainId)?.supportsAggregator !== true;
+  chainId !== NON_EVM_CHAIN_IDS.SOL &&
+  !DIRECT_DEX_ROUTERS[chainId] &&
+  catalogHasChain(chainId) &&
+  v2ChainById(chainId)?.supportsAggregator !== true;
 
 /** Shared/server tokens with known native coin types, EVM token addresses, or Solana SPL mint addresses. */
 export function v2Tokens(chainId: number): V2TokenConfig[] {

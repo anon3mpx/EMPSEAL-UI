@@ -29,6 +29,8 @@ export interface PlanCheckContext {
   now: number;
   /** A held-back route the user may accept: a `warning` or `unpriced` assessment passes (never `blocked`). */
   allowHeldBack?: boolean;
+  /** True only for a sequential hop-2 preview plan (e.g. unfunded Solana Jupiter swap preview before hop 1 delivers). */
+  allowPreview?: boolean;
 }
 /** `problems` is empty exactly when `ok`; `plan` and `sourceChainId` are set exactly when `ok`. */
 export interface PlanCheck {
@@ -162,7 +164,8 @@ export function checkPlan(plan: WirePlan | null | undefined, ctx: PlanCheckConte
   const nativeIn = /\/slip44:/.test(ctx.fromAsset);
   // a provider plan may swap the input into the rail's token first; its later approval then covers that token, up to the swap's minimum
   const swap = srcId !== null && !hasOrder ? sourceSwapOf(plan, { srcId, srcChain, input, fromAsset: ctx.fromAsset, sender: ctx.sender }, bad) : null;
-  if (plan.compiled.rail === "empseal" && !swap) bad("the destination order must be a swap on EMPX's aggregator");
+  if ((plan.compiled.rail === "empseal" || plan.compiled.rail === "direct-dex") && !swap)
+    bad("the destination order must be a verified swap on EMPX's aggregator or DirectDex");
   let nativeOut = 0n;
   // A provider plan's token transfers (its EMPX fee legs, per token) and what leaves the wallet in the input token.
   const feePaid = new Map<string, bigint>();
@@ -174,9 +177,22 @@ export function checkPlan(plan: WirePlan | null | undefined, ctx: PlanCheckConte
   const late = (plan.steps as WireStep[]).filter(isLate);
   if (late.length > 1 || (late.length === 1 && plan.compiled.trackingRef !== undefined)) bad("the plan binds its deposit at commit in an unsupported way");
   const wallet = (plan.steps as WireStep[]).filter((s) => s.walletMode !== "server" && (s.readiness === "executable" || isLate(s)));
-  const solanaNative = ["cctp-from-solana", "jupiter", "thorchain"].includes(plan.compiled.rail) && srcChain === "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp" && wallet.length === 1 && wallet[0]?.type === "native_tx";
-  if (!wallet.some((s) => s.type === "typed_sign" || s.type === "tx" || s.type === "deposit" || solanaNative)) bad("the plan has no wallet step to execute");
-  if (isNonEvmChain(sourceId) && !solanaNative && (wallet.length !== 1 || wallet[0]?.type !== "deposit"))
+  const SOLANA_NATIVE_RAILS = ["cctp-from-solana", "jupiter", "thorchain", "maya", "garden", "hyperlane"];
+  const solanaNative =
+    SOLANA_NATIVE_RAILS.includes(plan.compiled.rail) &&
+    srcChain === "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp" &&
+    wallet.length >= 1 &&
+    wallet.length <= 2 &&
+    wallet.every((s) => s.type === "native_tx");
+  const solanaPreview =
+    ctx.allowPreview === true &&
+    plan.compiled.rail === "jupiter" &&
+    srcChain === "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp" &&
+    wallet.length === 0 &&
+    (plan.steps as WireStep[]).some((s) => s.type === "wait");
+  if (!solanaPreview && !wallet.some((s) => s.type === "typed_sign" || s.type === "tx" || s.type === "deposit" || solanaNative))
+    bad("the plan has no wallet step to execute");
+  if (isNonEvmChain(sourceId) && !solanaNative && !solanaPreview && (wallet.length !== 1 || wallet[0]?.type !== "deposit"))
     bad("a non-EVM deposit must be the plan's only wallet step");
   for (const s of wallet) {
     if (!(s.expiresAt > ctx.now)) bad(`step ${s.id} has expired`);
@@ -222,7 +238,7 @@ export function checkPlan(plan: WirePlan | null | undefined, ctx: PlanCheckConte
         if (!isLate(s) && !eqAddr(s.address, plan.verify.expectedRecipient) && !inList(plan.verify.allowedTargets, s.address)) bad(`deposit ${s.id} pays an address the plan does not allow`);
       }
     } else if (s.type === "native_tx") {
-      if (!solanaNative || s.walletMode !== "solana-signer" || s.chain !== srcChain || s.format !== "solana-versioned-tx" || !solanaSubmissionMatches(plan.compiled.rail, s.submitVia) || plan.journey.sender !== ctx.sender || (plan.compiled.rail === "jupiter" && ctx.recipient !== ctx.sender)) bad(`native transaction ${s.id} is not a supported Solana source transaction for this wallet`);
+      if (!solanaNative || s.walletMode !== "solana-signer" || s.chain !== srcChain || s.format !== "solana-versioned-tx" || !solanaSubmissionMatches(plan.compiled.rail, s.submitVia, s.id) || plan.journey.sender !== ctx.sender || (plan.compiled.rail === "jupiter" && ctx.recipient !== ctx.sender)) bad(`native transaction ${s.id} is not a supported Solana source transaction for this wallet`);
       if (typeof s.payload !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(s.payload) || s.payload.length > 1644 || s.payload.length % 4 !== 0) bad(`native transaction ${s.id} has malformed bytes`);
     } else if (s.type === "typed_sign") {
       if (s.purpose !== "empx-order") bad(`signature ${s.id} is a provider signature, which this version does not sign`);
