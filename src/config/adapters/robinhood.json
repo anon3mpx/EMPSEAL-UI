@@ -1,0 +1,130 @@
+[
+  {
+    "name": "Uniswap V2",
+    "address": "0xAD1026c73A7D7d3A47f7f4927345B329985D7ffd"
+  },
+  {
+    "name": "Uniswap V3",
+    "address": "0xC69ADb4E3a597203AcC182725Cc83684571642Ec"
+  },
+  {
+    "name": "Uniswap V3",
+    "address": "0x1C7fCEFe8d37B09dD7E9ABeC912A2106CAD55670"
+  },
+  {
+    "name": "Uniswap V3",
+    "address": "0x33af1695AA19aAab2B0B0A2f5AAEc35C999EBC04"
+  },
+  {
+    "name": "Uniswap V3",
+    "address": "0xe5E108A8ADF9cB5fb1CF1642C2E1E1980CA1A2BC"
+  },
+  {
+    "name": "Aero",
+    "address": "0xFCc2Dd827E5E398a3288f31f7fF2e4124199001a"
+  },
+  {
+    "name": "Aero",
+    "address": "0x097797df06707cf77322E3f7620e29Fdb04268d3"
+  },
+  {
+    "name": "Aero",
+    "address": "0x6c6ED8dB923837a9710b6089AEbb43BcD46515C9"
+  },
+  {
+    "name": "Aero",
+    "address": "0xC33B9EB2F8aDa9A8D57ADA6A7F23dDeACE1e6fb1"
+  },
+  {
+    "name": "Aero",
+    "address": "0x060C0FfB467f366115c4Ad50462Be2b6bF11dd1D"
+  },
+  {
+    "name": "Uniswap V4",
+    "address": "0xdb91fB4065650B33d41FBdd7Eb675F8d057116cf"
+  },
+  {
+    "name": "Up V2",
+    "address": "0xEd7Bacf30e5f22205b347097167b58524ddBf082"
+  },
+  {
+    "name": "Up V3",
+    "address": "0x5E944254971ef8818dC8BA5937e764c803f4bb87"
+  },
+  {
+    "name": "Up V3",
+    "address": "0xfce3f5cF598E205845f08EfFB73A07eB8c8BEc8B"
+  },
+  {
+    "name": "Up V3",
+    "address": "0x64F1965F633d3749A548bD3537fBf3129ea78c03"
+  },
+  {
+    "name": "Up V3",
+    "address": "0xA84464C3c40bE7ebaefEc6aE8fFE37D1e2Be8a92"
+  },
+  {
+    "name": "Up V3",
+    "address": "0x2eA2Dd74Fa94eb5e6D2479b5F5d5b986C35691E7"
+  },
+  {
+    "name": "PancakeSwap V3",
+    "address": "0x8a531c4ca5E89926D920151FeC5d57f91A59e52e"
+  },
+  {
+    "name": "PancakeSwap V3",
+    "address": "0x66F99D0bd6a4a331CF81508F9B9BE2351621D321"
+  },
+  {
+    "name": "PancakeSwap V3",
+    "address": "0x28592acFCe2D9E69D74bC36CCeC6d72051931fCc"
+  },
+  {
+    "name": "PancakeSwap V3",
+    "address": "0xb0bE70B4DA3f011Cf8A49cc459083DAFCa06D3A9"
+  },
+  {
+    "name": "SushiSwap V3",
+    "address": "0x8339ee3bba47C1Ec877EEe3f45cb90d93E79DC2e"
+  },
+  {
+    "name": "SushiSwap V3",
+    "address": "0xE2aC8c1F665aCe7d68904fFe323d3405567Dd657"
+  },
+  {
+    "name": "SushiSwap V3",
+    "address": "0xeAD3Df45692fa3518D29225b82a8C20FBe0A80c3"
+  },
+  {
+    "name": "Ramses V3",
+    "address": "0x281eeDC46Fd9969f11a65ddAF953C7a00db748Ee"
+  },
+  {
+    "name": "GIGA",
+    "address": "0xEa98cFF0c4A6E20Cd3d8f54a68E7cE2dF3EF65F1"
+  },
+  {
+    "name": "GIGA",
+    "address": "0x65192B56e2b24F3C8D496461c8BAad9a1E93b130"
+  },
+  {
+    "name": "GIGA",
+    "address": "0x189bF35DDa0c53254b301D644ceA78F693806262"
+  },
+  {
+    "name": "Sheriff",
+    "address": "0x40B47362D2882B9546eA6fdEa0Ad1eD074B7Fb69"
+  },
+  {
+    "name": "Curve",
+    "address": "0x2ebC6f3ABa27614e63b96603041af0FA8EeC44B5"
+  },
+  {
+    "name": "Curve",
+    "address": "0x930396c1d1A046d4Ac3e1f365d7884746A4f1876"
+  },
+  {
+    "name": "Curve",
+    "address": "0x6B2e4876f4d0D0fb437Ce52c4B67ecde2bAC80ee"
+  }
+]

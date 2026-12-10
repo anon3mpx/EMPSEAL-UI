@@ -89,6 +89,7 @@ const EVM_CHAIN_IDS = new Set<number>([
   369,    // PulseChain
   999,    // HyperEVM
   1329,   // Sei (EVM-compat)
+  4663,   // Robinhood
   8453,   // Base
   10001,  // EthereumPOW
   42161,  // Arbitrum

@@ -427,7 +427,7 @@ export const RAILS: RailEntry[] = RAIL_CATALOG.filter(
 
 // ─── Pair-type fees (Mode A) ───────────────────────────────────────────────
 // SOURCE: empx-cross-bridge/src/vps/services/_pairTypeFees.ts + FEE-STRUCTURE-AND-STRATEGY.md
-const STABLES = new Set(["USDC", "USDT", "DAI", "USDE", "USDS"]);
+const STABLES = new Set(["USDC", "USDT", "DAI", "USDE", "USDS", "USDG"]);
 export function classifyPair(from: string, to: string): "V/V" | "V/S" | "S/S" {
   const f = STABLES.has(from.toUpperCase());
   const t = STABLES.has(to.toUpperCase());

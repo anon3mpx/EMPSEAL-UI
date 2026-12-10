@@ -11,7 +11,7 @@ export interface CrossChainCapability {
 // swap-leg capability, not a guarantee of a live route: quoting and selection
 // still validate backend configuration, deployment, liquidity, and execution.
 export const AGG_CHAIN_IDS: ReadonlySet<number> = new Set([
-  369, 56, 42161, 8453, 137, 43114, 10, 143, 146, 1329, 80094, 30, 10001, 999,
+  369, 56, 42161, 8453, 137, 43114, 10, 143, 146, 1329, 80094, 30, 10001, 999, 4663,
 ]);
 
 export function getChainCapability(chainId: number): CrossChainCapability {

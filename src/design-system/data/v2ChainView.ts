@@ -39,7 +39,7 @@ const CHAIN_COLORS: Record<number, string> = {
   101: "#0AC18E", 102: "#2E3148", 103: "#E6007A", 104: "#1B1B1B",
   105: "#008CE7", 106: "#F4B728",
   130: "#FF007A", 480: "#4B6BFB", 57073: "#7132F5", 59144: "#61DFFF",
-  98866: "#111827",
+  98866: "#111827", 4663: "#CCFF00",
 };
 
 const NATIVE_TICKERS: Record<number, string> = {
