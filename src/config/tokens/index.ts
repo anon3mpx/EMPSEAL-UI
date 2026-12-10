@@ -12,6 +12,7 @@ import optimismTokens from './optimism.json';
 import polygonTokens from './polygon.json';
 import avalancheTokens from './avalanche.json';
 import hyperEVMTokens from './hyperEVM.json';
+import robinhoodTokens from './robinhood.json';
 
 export const CHAIN_TOKENS: Record<number, any[]> = {
   369: pulsechainTokens,
@@ -28,4 +29,5 @@ export const CHAIN_TOKENS: Record<number, any[]> = {
   137: polygonTokens,
   43114: avalancheTokens,
   999: hyperEVMTokens,
+  4663: robinhoodTokens,
 };

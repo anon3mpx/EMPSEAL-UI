@@ -34,6 +34,7 @@ import {
   POLYGON_ROUTER_ABI,
   AVALANCHE_ROUTER_ABI,
   HYPEREVM_ROUTER_ABI,
+  ROBINHOOD_ROUTER_ABI,
 } from "./abis/empSealRouterAbi";
 import Tokens from "../pages/tokenList.json";
 import { convertToBigInt } from "./utils";
@@ -124,6 +125,12 @@ const ROUTER_FUNCTION_NAMES = {
     swapFromNative: "swapNoSplitFromETH",
     swapToNative: "swapNoSplitToETH",
     swapWithPermit: "swapNoSplitToETHWithPermit"
+  },
+  // Robinhood
+  4663: {
+    swapFromNative: "swapNoSplitFromETH",
+    swapToNative: "swapNoSplitToETH",
+    swapWithPermit: "swapNoSplitToETHWithPermit"
   }
 } as const;
 
@@ -164,6 +171,8 @@ const getWrappedTokenABI = (chainId: number) => {
       return WAVAX;
     case 999: // HyperEVM
       return WHYPE;
+    case 4663: // Robinhood
+      return WETH;
     case 369: // Pulsechain
     default:
       return WPLS;
@@ -202,6 +211,8 @@ const getRouterABI = (chainId: number) => {
       return AVALANCHE_ROUTER_ABI;
     case 999: // HyperEVM
       return HYPEREVM_ROUTER_ABI;
+    case 4663: // Robinhood
+      return ROBINHOOD_ROUTER_ABI;
     case 369: // Pulsechain
     default:
       return PLS_ROUTER_ABI;

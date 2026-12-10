@@ -98,6 +98,13 @@ export const getChainConfig = (chainId: number) => {
         wethAddress:
           "0x5555555555555555555555555555555555555555" as `0x${string}`,
       };
+    case 4663:
+      return {
+        routerAddress:
+          "0x9F6296CA22c647E3Dc651772Ab1255A707db1C38" as `0x${string}`,
+        wethAddress:
+          "0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73" as `0x${string}`,
+      };
     default:
       throw new Error(`Chain ${chainId} not supported`);
   }
