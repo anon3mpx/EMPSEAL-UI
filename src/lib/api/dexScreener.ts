@@ -53,6 +53,7 @@ const DEXSCREENER_CHAIN_BY_CHAIN_ID: Record<number, string> = {
   137: "polygon_pos",
   43114: "avalanche",
   999: "hyperevm",
+  4663: "robinhood",
 };
 
 const WRAPPED_NATIVE_BY_CHAIN_ID: Record<number, string> = {
@@ -69,6 +70,7 @@ const WRAPPED_NATIVE_BY_CHAIN_ID: Record<number, string> = {
   30: "0x542fda317318ebf1d3deaf76e0b632741a7e677d",
   10001: "0x7Bf88d2c0e32dE92CdaF2D43CcDc23e8Edfd5990",
   999: "0x5555555555555555555555555555555555555555",
+  4663: "0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73",
 };
 
 function parseNumber(value: string | number | null | undefined): number {

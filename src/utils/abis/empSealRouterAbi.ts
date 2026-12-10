@@ -2416,5 +2416,9 @@ export const HYPEREVM_ROUTER_ABI = [
     }
 ] as const;
 
+// Robinhood (4663) runs EmpxLaunchRouter. It keeps the 3-arg swap and
+// findBestPath functions used here (it adds deadline overloads on top).
+export const ROBINHOOD_ROUTER_ABI = HYPEREVM_ROUTER_ABI;
+
 // For backward compatibility
 export const EMPSEALROUTERABI = PLS_ROUTER_ABI;

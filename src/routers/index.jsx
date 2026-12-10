@@ -52,6 +52,7 @@ const SUPPORTED_CHAIN_IDS = [
   polygon.id,        // 137
   avalanche.id,      // 43114
   999,               // HyperEVM
+  4663,              // Robinhood
 ];
 
 // Friendly chain-name lookup for the most common "wrong-network" cases.
@@ -72,6 +73,7 @@ const CHAIN_NAMES = {
   80094:  "Berachain",
   30:     "Rootstock",
   999:    "HyperEVM",
+  4663:   "Robinhood",
   10001:  "EthereumPOW",
 };
 

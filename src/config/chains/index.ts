@@ -373,5 +373,30 @@ export const SUPPORTED_CHAINS: Record<number, ChainConfig> = {
       "0xb8ce59fc3717ada4c02eadf9682a9e934f625ebb", // USDTO
       "0x111111a1a0667d36bd57c0a9f569b98057111111", // USDH
     ],
-  }
+  },
+  // Robinhood Chain
+  4663: {
+    chainId: 4663,
+    name: "Robinhood",
+    symbol: "robinhood",
+    routerAddress: "0x9F6296CA22c647E3Dc651772Ab1255A707db1C38",
+    wethAddress: "0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73",
+    priceApi: {
+      baseUrl: "https://api.geckoterminal.com/api/v2",
+      tokenPriceEndpoint: "simple/networks/robinhood/token_price",
+      graphEndpoint: "networks/robinhood/pools",
+    },
+    quoteHopFallback: {
+      strategy: "decrement_to_one",
+      minStep: 1,
+    },
+    blockExplorer: "https://robinhoodchain.blockscout.com/tx/",
+    blockExplorerName: "Blockscout",
+    rpcUrl: getPrimaryRpcUrl(4663, "https://rpc.mainnet.chain.robinhood.com"),
+    maxHops: 3,
+    blockTime: 1,
+    stableTokens: [
+      "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168", // USDG
+    ],
+  },
 };
