@@ -2,7 +2,7 @@ import { http, fallback } from "viem";
 import { prependPrimaryRpcUrl } from "../config/rpc";
 import {
   pulsechain, sonic, base, sei, berachain, rootstock, ethw, bsc, monad, arbitrum,
-  optimism, polygon, avalanche, hyperEVM, ink, linea, mainnet, plumeMainnet, unichain, worldchain,
+  optimism, polygon, avalanche, hyperEVM, elysium, ink, linea, mainnet, plumeMainnet, unichain, worldchain,
 } from "./chains";
 import { layerZeroWalletChains } from "./layerZeroChains";
 
@@ -139,6 +139,7 @@ export const walletTransports = {
       "https://hyperliquid.drpc.org",
       "https://rpc.hyperliquid.xyz/evm",
     ]),
+    [elysium.id]: chainTransport(elysium.id, elysium),
     [ink.id]: chainTransport(ink.id, ink),
     [linea.id]: chainTransport(linea.id, linea),
     [plumeMainnet.id]: chainTransport(plumeMainnet.id, plumeMainnet),

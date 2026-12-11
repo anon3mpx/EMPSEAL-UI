@@ -1,7 +1,7 @@
 // ─── TokenLogo — image-first token identifier with ticker-pill fallback ──
 //
 // Resolves ordered candidates from logoRegistry and always renders a
-// squarish ticker tile when no safe image loads.
+// round ticker tile when no safe image loads.
 
 import { CSSProperties } from "react";
 import { tokenLogoCandidates } from "../data/logoRegistry";
@@ -41,7 +41,7 @@ export default function TokenLogo({
       candidates={candidates}
       alt={`${ticker} logo`}
       size={size}
-      radius={4}
+      radius="50%"
       className={className}
       style={{ background: "rgba(255,255,255,0.05)", ...style }}
       fallback={
@@ -52,7 +52,7 @@ export default function TokenLogo({
             height: "100%",
             background: "rgba(255,138,0,0.10)",
             border: "1px solid rgba(255,138,0,0.30)",
-            borderRadius: 4,
+            borderRadius: "50%",
             color: "#FF8A00",
             display: "flex",
             alignItems: "center",

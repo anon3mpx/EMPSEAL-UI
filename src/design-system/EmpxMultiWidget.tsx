@@ -462,7 +462,7 @@ function ScanRow({ row, onToggle }: { row: MultiScanRow; onToggle: () => void })
       onMouseEnter={(e) => { if (!row.selected) e.currentTarget.style.background = "rgba(255,255,255,.035)"; }}
       onMouseLeave={(e) => { e.currentTarget.style.background = row.selected ? "rgba(255,138,0,.055)" : "transparent"; }}
     >
-      <LogoFrame src={row.token.logoUrl} size={30}>{row.token.logo}</LogoFrame>
+      <LogoFrame src={row.token.logoUrl} size={30} round>{row.token.logo}</LogoFrame>
       <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 3 }}>
         <span style={{ fontSize: 12.5, fontWeight: 600, color: row.selected ? wk.t1 : wk.t2, lineHeight: 1.15 }}>
           {row.token.ticker}

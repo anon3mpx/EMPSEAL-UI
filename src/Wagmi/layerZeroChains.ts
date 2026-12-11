@@ -78,6 +78,15 @@ const apexFusionNexus = lzOnly(9069, "Apex Fusion Nexus", "AP3X", "https://rpc.n
 const gateLayer = lzOnly(10088, "Gate Layer", "GT", "https://gatelayer-mainnet.gatenode.cc");
 const rayls = lzOnly(72957, "Rayls", "USDr", "https://mainnet-rpc.rayls.com");
 const doma = lzOnly(97477, "Doma", "ETH", "https://doma.drpc.org");
+/** viem's Robinhood points at Blockscout; the app uses Etherscan. */
+const robinhoodChain = { ...robinhood, blockExplorers: { default: { name: "Etherscan", url: "https://robin.etherscan.io" } } } as const;
+/** viem's Arc has no RPC, explorer or multicall; the app swaps on Arc through EMPX. */
+const arcChain = {
+  ...arc,
+  rpcUrls: { default: { http: ["https://rpc.mainnet.arc.io"] } },
+  blockExplorers: { default: { name: "Arc Explorer", url: "https://explorer.arc.io" } },
+  contracts: { multicall3: { address: "0xcA11bde05977b3631167028862bE2a173976CA11" } },
+} as const;
 
 export const layerZeroWalletChains = [
   flare, // flare (14)
@@ -115,10 +124,10 @@ export const layerZeroWalletChains = [
   tempo, // tempo (4217)
   megaeth, // megaeth (4326)
   beam, // beam (4337)
-  robinhood, // robinhood (4663)
+  robinhoodChain, // robinhood (4663)
   mantle, // mantle (5000)
   somnia, // somnia (5031)
-  arc, // arc (5042)
+  arcChain, // arc (5042)
   nibiru, // nibiru (6900)
   kaia, // klaytn (8217)
   iota, // iota (8822)

@@ -42,6 +42,8 @@ const NETWORK_BY_CHAIN_ID: Record<number, string> = {
   143: "monad",
   999: "hyperevm",
   4663: "robinhood",
+  99901: "elysium",
+  5042: "arc",
 };
 
 const WRAPPED_NATIVE_BY_CHAIN_ID: Record<number, string> = {
@@ -59,6 +61,8 @@ const WRAPPED_NATIVE_BY_CHAIN_ID: Record<number, string> = {
   10001: "0x7Bf88d2c0e32dE92CdaF2D43CcDc23e8Edfd5990",
   999: "0x5555555555555555555555555555555555555555",
   4663: "0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73",
+  99901: "0xbA876237B0F021A6c6D852d6c26E107997cC5E81",
+  5042: "0x3600000000000000000000000000000000000000", // USDC ERC-20 prices native USDC
 };
 
 function parseNumber(value: string | number | null | undefined): number {
