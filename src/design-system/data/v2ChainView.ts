@@ -39,7 +39,7 @@ const CHAIN_COLORS: Record<number, string> = {
   101: "#0AC18E", 102: "#2E3148", 103: "#E6007A", 104: "#1B1B1B",
   105: "#008CE7", 106: "#F4B728",
   130: "#FF007A", 480: "#4B6BFB", 57073: "#7132F5", 59144: "#61DFFF",
-  98866: "#111827", 4663: "#CCFF00",
+  98866: "#111827", 4663: "#CCFF00", 99901: "#B5E61D", 5042: "#2775CA",
 };
 
 const NATIVE_TICKERS: Record<number, string> = {
@@ -48,7 +48,7 @@ const NATIVE_TICKERS: Record<number, string> = {
   8453: "ETH", 42161: "ETH", 43114: "AVAX", 80094: "BERA", 10001: "ETHW",
   0: "BTC", 98: "DOGE", 99: "SOL", 100: "LTC", 101: "BCH",
   102: "ATOM", 103: "DOT", 104: "KUJI", 105: "DASH", 106: "ZEC",
-  130: "ETH", 480: "ETH", 57073: "ETH", 59144: "ETH", 98866: "PLUME",
+  130: "ETH", 480: "ETH", 57073: "ETH", 59144: "ETH", 98866: "PLUME", 99901: "HYPE", 5042: "USDC",
   [NON_EVM_CHAIN_IDS.TRON]: "TRX", [NON_EVM_CHAIN_IDS.XMR]: "XMR", [NON_EVM_CHAIN_IDS.XRP]: "XRP", [NON_EVM_CHAIN_IDS.ADA]: "ADA",
 };
 

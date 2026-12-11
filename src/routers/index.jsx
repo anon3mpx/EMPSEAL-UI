@@ -53,6 +53,8 @@ const SUPPORTED_CHAIN_IDS = [
   avalanche.id,      // 43114
   999,               // HyperEVM
   4663,              // Robinhood
+  5042,              // Arc
+  99901,             // Elysium
 ];
 
 // Friendly chain-name lookup for the most common "wrong-network" cases.
@@ -74,6 +76,8 @@ const CHAIN_NAMES = {
   30:     "Rootstock",
   999:    "HyperEVM",
   4663:   "Robinhood",
+  5042:   "Arc",
+  99901:  "Elysium",
   10001:  "EthereumPOW",
 };
 

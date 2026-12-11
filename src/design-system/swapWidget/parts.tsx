@@ -95,7 +95,7 @@ export function RouteDiagram({ fromLogo, toLogo, splitBranches, routeHops, bestR
   if (splitBranches && splitBranches.length > 1) {
     return (
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 24, gap: 8, flexWrap: "wrap" }}>
-        <LogoFrame size={22}>{fromLogo}</LogoFrame>
+        <LogoFrame size={22} round>{fromLogo}</LogoFrame>
         {splitBranches.map((branch) => (
           <span key={branch.via} style={{ display: "flex", alignItems: "center", gap: 7, flex: 1, minWidth: 0 }}>
             <span style={{ flex: 1, height: 1, background: "rgba(255,255,255,.13)", margin: "0 9px" }} />
@@ -106,7 +106,7 @@ export function RouteDiagram({ fromLogo, toLogo, splitBranches, routeHops, bestR
           </span>
         ))}
         <span style={{ flex: 1, height: 1, background: "rgba(255,255,255,.13)", margin: "0 9px" }} />
-        <LogoFrame size={22}>{toLogo}</LogoFrame>
+        <LogoFrame size={22} round>{toLogo}</LogoFrame>
       </div>
     );
   }

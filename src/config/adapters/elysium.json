@@ -1,0 +1,22 @@
+[
+  {
+    "name": "Aero",
+    "address": "0xAD1026c73A7D7d3A47f7f4927345B329985D7ffd"
+  },
+  {
+    "name": "Aero",
+    "address": "0xC69ADb4E3a597203AcC182725Cc83684571642Ec"
+  },
+  {
+    "name": "Ramses V3",
+    "address": "0x1C7fCEFe8d37B09dD7E9ABeC912A2106CAD55670"
+  },
+  {
+    "name": "Uniswap V3",
+    "address": "0x33af1695AA19aAab2B0B0A2f5AAEc35C999EBC04"
+  },
+  {
+    "name": "Uniswap V4",
+    "address": "0xFCc2Dd827E5E398a3288f31f7fF2e4124199001a"
+  }
+]

@@ -35,6 +35,8 @@ import {
   AVALANCHE_ROUTER_ABI,
   HYPEREVM_ROUTER_ABI,
   ROBINHOOD_ROUTER_ABI,
+  ELYSIUM_ROUTER_ABI,
+  ARC_ROUTER_ABI,
 } from "./abis/empSealRouterAbi";
 import Tokens from "../pages/tokenList.json";
 import { convertToBigInt } from "./utils";
@@ -131,6 +133,18 @@ const ROUTER_FUNCTION_NAMES = {
     swapFromNative: "swapNoSplitFromETH",
     swapToNative: "swapNoSplitToETH",
     swapWithPermit: "swapNoSplitToETHWithPermit"
+  },
+  // Elysium
+  99901: {
+    swapFromNative: "swapNoSplitFromETH",
+    swapToNative: "swapNoSplitToETH",
+    swapWithPermit: "swapNoSplitToETHWithPermit"
+  },
+  // Arc (native swaps revert: the router has no wrapper)
+  5042: {
+    swapFromNative: "swapNoSplitFromETH",
+    swapToNative: "swapNoSplitToETH",
+    swapWithPermit: "swapNoSplitToETHWithPermit"
   }
 } as const;
 
@@ -173,6 +187,10 @@ const getWrappedTokenABI = (chainId: number) => {
       return WHYPE;
     case 4663: // Robinhood
       return WETH;
+    case 99901: // Elysium
+      return WHYPE;
+    case 5042: // Arc (no wrapped native; never used)
+      return WETH;
     case 369: // Pulsechain
     default:
       return WPLS;
@@ -213,6 +231,10 @@ const getRouterABI = (chainId: number) => {
       return HYPEREVM_ROUTER_ABI;
     case 4663: // Robinhood
       return ROBINHOOD_ROUTER_ABI;
+    case 99901: // Elysium
+      return ELYSIUM_ROUTER_ABI;
+    case 5042: // Arc
+      return ARC_ROUTER_ABI;
     case 369: // Pulsechain
     default:
       return PLS_ROUTER_ABI;

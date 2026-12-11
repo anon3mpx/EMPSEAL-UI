@@ -273,6 +273,28 @@ export const hyperEVM = defineChain({
   },
 } as const);
 
+export const elysium = defineChain({
+  id: 99901,
+  name: 'Elysium',
+  nativeCurrency: { name: 'HYPE', symbol: 'HYPE', decimals: 18 },
+  rpcUrls: {
+    default: {
+      http: ['https://rpc.elysium.kinetiq.xyz'],
+    },
+  },
+  blockExplorers: {
+    default: {
+      name: 'Elysium Explorer',
+      url: 'https://elysium.kinetiq.xyz/',
+    },
+  },
+  contracts: {
+    multicall3: {
+      address: '0xcA11bde05977b3631167028862bE2a173976CA11',
+    },
+  },
+} as const);
+
 export const chains = [
   mainnet,
   pulsechain,
@@ -289,6 +311,7 @@ export const chains = [
   polygon,
   avalanche,
   hyperEVM,
+  elysium,
   ink,
   linea,
   plumeMainnet,
