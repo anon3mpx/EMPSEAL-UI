@@ -26,7 +26,7 @@ export default function RouteSheet({ open, onClose, title, routes, activeName, o
       <div role="radiogroup" aria-label={title} style={{ display: "flex", flexDirection: "column" }}>
         {routes.map((r) => {
           const active = isActive(r);
-          const icons = railIconUrls(r.name);
+          const icons = r.logos ?? railIconUrls(r.name);
           return (
             <button
               key={r.name}
@@ -48,7 +48,7 @@ export default function RouteSheet({ open, onClose, title, routes, activeName, o
                   <span key={src} style={{ width: 18, height: 18, borderRadius: 4, overflow: "hidden", background: "rgba(255,255,255,.05)" }}>
                     <img src={src} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
                   </span>
-                )) : <span aria-hidden style={{ width: 18, height: 18, borderRadius: 4, background: "rgba(255,255,255,.05)" }} />}
+                )) : !r.logos && <span aria-hidden style={{ width: 18, height: 18, borderRadius: 4, background: "rgba(255,255,255,.05)" }} />}
               </span>
               <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
                 <span style={{ display: "flex", alignItems: "center", gap: 8 }}>

@@ -13,6 +13,8 @@ import polygonAdapters from './polygon.json';
 import avalancheAdapters from './avalanche.json';
 import hyperEVMAdapters from './hyperEVM.json';
 import robinhoodAdapters from './robinhood.json';
+import elysiumAdapters from './elysium.json';
+import arcAdapters from './arc.json';
 
 export const CHAIN_ADAPTERS: Record<number, any[]> = {
   369: pulsechainAdapters,
@@ -30,4 +32,6 @@ export const CHAIN_ADAPTERS: Record<number, any[]> = {
   43114: avalancheAdapters,
   999: hyperEVMAdapters,
   4663: robinhoodAdapters,
+  99901: elysiumAdapters,
+  5042: arcAdapters,
 };

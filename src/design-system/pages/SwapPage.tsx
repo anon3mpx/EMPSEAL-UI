@@ -77,7 +77,7 @@ import {
 } from "../data/swapV2Adapters";
 
 import EmpxSwapWidget, { type SwapNotice } from "../EmpxSwapWidget";
-import { ImpactMeter, WidgetKitKeyframes } from "../widgetKit";
+import { ImpactMeter, WidgetKitKeyframes, venueIconUrls } from "../widgetKit";
 import InFlightNav from "../../features/cross/v2/InFlightNav";
 import { useSwapReviewPreview } from "../../hooks/swap/useSwapReviewPreview";
 import { parseSwapPrefill } from "../data/tradePrefill";
@@ -360,6 +360,10 @@ export default function SwapPage() {
     [activeChain.id, preparedRoute],
   );
   const routeLabel = getSwapRouteLabel(preparedRoute);
+  const routeVenueLogos = useMemo(() => {
+    const venues = splitBranches?.map((branch) => branch.via) ?? routeHops?.map((hop) => hop.via) ?? [];
+    return venueIconUrls(venues.filter((venue): venue is string => !!venue).join(" → "));
+  }, [routeHops, splitBranches]);
   const swapAction = getSwapAction(isDirectRoute, fromToken);
   const swapActionLabel = swapAction === "swap"
     ? "Swap"
@@ -680,6 +684,7 @@ export default function SwapPage() {
           outAmount: `${toAmountDisplay} ${toToken.ticker}`,
           eta: "~1 block",
           isActive: true,
+          logos: routeVenueLogos,
         }] : []}
         detail={(
           <>

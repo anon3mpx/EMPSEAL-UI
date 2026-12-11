@@ -105,6 +105,20 @@ export const getChainConfig = (chainId: number) => {
         wethAddress:
           "0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73" as `0x${string}`,
       };
+    case 99901:
+      return {
+        routerAddress:
+          "0x097797df06707cf77322E3f7620e29Fdb04268d3" as `0x${string}`,
+        wethAddress:
+          "0xbA876237B0F021A6c6D852d6c26E107997cC5E81" as `0x${string}`,
+      };
+    case 5042: // Arc: no wrapped native
+      return {
+        routerAddress:
+          "0x2eA2Dd74Fa94eb5e6D2479b5F5d5b986C35691E7" as `0x${string}`,
+        wethAddress:
+          "0x0000000000000000000000000000000000000000" as `0x${string}`,
+      };
     default:
       throw new Error(`Chain ${chainId} not supported`);
   }

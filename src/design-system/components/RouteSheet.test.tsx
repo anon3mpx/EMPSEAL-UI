@@ -30,6 +30,17 @@ describe("RouteSheet", () => {
     expect(screen.getByText("diagram")).toBeInTheDocument();
   });
 
+  it("shows a route's own logos instead of the rail lookup, and no blank tile when it has none", () => {
+    const { rerender } = render(
+      <RouteSheet open onClose={vi.fn()} title="Route" routes={[{ ...routes[0]!, name: "Best route", logos: ["https://example.test/uni.png"] }]} />,
+    );
+    expect(document.querySelectorAll('[role="radio"] img')).toHaveLength(1);
+    expect(document.querySelector('[role="radio"] img')).toHaveAttribute("src", "https://example.test/uni.png");
+
+    rerender(<RouteSheet open onClose={vi.fn()} title="Route" routes={[{ ...routes[0]!, name: "Best route", logos: [] }]} />);
+    expect(document.querySelector('[role="radio"] [aria-hidden]')).toBeNull();
+  });
+
   it("renders nothing when closed", () => {
     render(<RouteSheet open={false} onClose={vi.fn()} title="Routes" routes={routes} />);
     expect(screen.queryByText("999.10 USDC")).toBeNull();

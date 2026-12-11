@@ -156,6 +156,7 @@ const CHAIN_ID_DEFILLAMA_SLUGS: Record<number, string> = {
   88888: "chiliz",
   97477: "doma",
   98866: "plume",
+  99901: "elysium",
   534352: "scroll",
   747474: "katana",
 };

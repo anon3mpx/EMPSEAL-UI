@@ -390,13 +390,64 @@ export const SUPPORTED_CHAINS: Record<number, ChainConfig> = {
       strategy: "decrement_to_one",
       minStep: 1,
     },
-    blockExplorer: "https://robinhoodchain.blockscout.com/tx/",
-    blockExplorerName: "Blockscout",
+    blockExplorer: "https://robin.etherscan.io/tx/",
+    blockExplorerName: "Etherscan",
     rpcUrl: getPrimaryRpcUrl(4663, "https://rpc.mainnet.chain.robinhood.com"),
     maxHops: 3,
     blockTime: 1,
     stableTokens: [
       "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168", // USDG
+    ],
+  },
+  // Elysium (Kinetiq)
+  99901: {
+    chainId: 99901,
+    name: "Elysium",
+    symbol: "elysium",
+    routerAddress: "0x097797df06707cf77322E3f7620e29Fdb04268d3",
+    wethAddress: "0xbA876237B0F021A6c6D852d6c26E107997cC5E81",
+    priceApi: {
+      baseUrl: "https://api.geckoterminal.com/api/v2",
+      tokenPriceEndpoint: "simple/networks/elysium/token_price",
+      graphEndpoint: "networks/elysium/pools",
+    },
+    quoteHopFallback: {
+      strategy: "decrement_to_one",
+      minStep: 1,
+    },
+    blockExplorer: "https://elysium.kinetiq.xyz/tx/",
+    blockExplorerName: "Elysium Explorer",
+    rpcUrl: getPrimaryRpcUrl(99901, "https://rpc.elysium.kinetiq.xyz"),
+    maxHops: 3,
+    blockTime: 1,
+    stableTokens: [
+      "0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65", // USDC
+    ],
+  },
+  // Arc. Gas is native USDC; the router is ERC-20 only (wrapper = zero),
+  // so the token list has no native entry and USDC trades as its ERC-20.
+  5042: {
+    chainId: 5042,
+    name: "Arc",
+    symbol: "arc",
+    routerAddress: "0x2eA2Dd74Fa94eb5e6D2479b5F5d5b986C35691E7",
+    wethAddress: "0x0000000000000000000000000000000000000000",
+    priceApi: {
+      baseUrl: "https://api.geckoterminal.com/api/v2",
+      tokenPriceEndpoint: "simple/networks/arc/token_price",
+      graphEndpoint: "networks/arc/pools",
+    },
+    quoteHopFallback: {
+      strategy: "decrement_to_one",
+      minStep: 1,
+    },
+    blockExplorer: "https://explorer.arc.io/tx/",
+    blockExplorerName: "Arc Explorer",
+    rpcUrl: getPrimaryRpcUrl(5042, "https://rpc.mainnet.arc.io"),
+    maxHops: 3,
+    blockTime: 1,
+    stableTokens: [
+      "0x3600000000000000000000000000000000000000", // USDC
     ],
   },
 };

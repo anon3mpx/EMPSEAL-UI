@@ -18,8 +18,9 @@
 //   2. Orange has FOUR roles only: outcome (receive amount), cost (fee),
 //      action (CTA), active state. Semantic green/amber/red are permitted for
 //      price impact only.
-//   3. All logo frames are square at 4px radius. 6px status dots stay round —
-//      a 6px square reads as a rendering artefact.
+//   3. Token logo frames are round; chain and provider frames are square at
+//      4px radius. 6px status dots stay round — a 6px square reads as a
+//      rendering artefact.
 //   4. Numerals are Space Grotesk 300 with tabular-nums. Tabular is NOT
 //      cosmetic: without it digits jitter on every quote refresh.
 //   5. USD value belongs UNDER the amount, never on the identity row, where it
@@ -27,7 +28,7 @@
 //      "1 ETH = 3,184.2 USDC".
 //   6. Each branding device appears ONCE per surface.
 
-import { CSSProperties, ReactNode, useEffect, useRef, useState } from "react";
+import { CSSProperties, ReactElement, ReactNode, cloneElement, isValidElement, useEffect, useRef, useState } from "react";
 import TouchTooltip from "../components/TouchTooltip";
 import ResolvedLogo from "./components/ResolvedLogo";
 import { normalizeLogoUrl } from "./data/logoRegistry";
@@ -125,7 +126,7 @@ export const grid2: CSSProperties = {
 };
 
 /**
- * Square logo frame — rule 3. Never round these.
+ * Logo frame — rule 3: round for tokens, square (4px) for chains and providers.
  *
  * The fill is load-bearing, not decoration. Every icon CDN we use ships coin
  * art as a CIRCLE on a transparent square canvas — verified 2026-08-23 by
@@ -140,11 +141,11 @@ export const grid2: CSSProperties = {
  * Owner decision 2026-08-23: backplate, not cropping (cropping the circle to
  * fill the square clips outer rings and lettering on some marks).
  */
-export function logoFrame(size: number): CSSProperties {
+export function logoFrame(size: number, round = false): CSSProperties {
   return {
     width: size,
     height: size,
-    borderRadius: 4,
+    borderRadius: round ? "50%" : 4,
     overflow: "hidden",
     background: "rgba(255,255,255,.05)",
     flexShrink: 0,
@@ -205,6 +206,14 @@ function identityFallbackLabel(value: string, max = 4): string {
   return trimmed.slice(0, max) || "?";
 }
 
+/** Resizes a logo element (TokenLogo, ChainLogo…) to the frame, so a 30px logo in a 26px frame is not squashed and clipped. */
+function fitToFrame(node: ReactNode, size: number): ReactNode {
+  if (isValidElement<{ size?: unknown }>(node) && typeof node.props.size === "number" && node.props.size !== size) {
+    return cloneElement(node as ReactElement<{ size?: number }>, { size });
+  }
+  return node;
+}
+
 function CompatibleLogo({
   logo,
   size,
@@ -232,25 +241,27 @@ function CompatibleLogo({
       />
     );
   }
-  return <>{logo ?? fallback}</>;
+  return <>{fitToFrame(logo, size) ?? fallback}</>;
 }
 
-/** Square-framed logo. URLs are resolved safely; missing art uses fallback. */
+/** Framed logo (round for tokens). URLs are resolved safely; missing art uses fallback. */
 export function LogoFrame({
   src,
   size,
   alt = "",
   children,
   fallback,
+  round = false,
 }: {
   src?: string;
   size: number;
   alt?: string;
   children?: ReactNode;
   fallback?: ReactNode;
+  round?: boolean;
 }) {
   const url = src ? normalizeLogoUrl(src) : null;
-  const content = children ?? (url ? (
+  const content = fitToFrame(children, size) ?? (url ? (
     <ResolvedLogo
       candidates={[url]}
       alt={alt}
@@ -258,7 +269,7 @@ export function LogoFrame({
       fallback={fallback ?? <span>?</span>}
     />
   ) : fallback);
-  return <span style={logoFrame(size)}>{content}</span>;
+  return <span style={logoFrame(size, round)}>{content}</span>;
 }
 
 /**
@@ -286,7 +297,7 @@ export function TokenIdentityRow({
       onMouseEnter={(e) => { if (onClick) e.currentTarget.style.background = "rgba(255,255,255,.035)"; }}
       onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
     >
-      <LogoFrame size={size} fallback={fallbackLabel}>
+      <LogoFrame size={size} fallback={fallbackLabel} round>
         <CompatibleLogo logo={logo} size={size} alt={`${name} logo`} fallbackLabel={fallbackLabel} />
       </LogoFrame>
       <span style={{ flex: compact ? undefined : 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 3 }}>
@@ -626,6 +637,8 @@ export interface RailCardData {
   /** One short line on what the route is worth (e.g. "High cost: ≈ $0.50 for $10.00"), coloured by `tone`. */
   note?: string;
   tone?: "ok" | "warn" | "bad";
+  /** Logos to show in place of the rail-name lookup (a swap route's venues). Empty shows none. */
+  logos?: string[];
 }
 
 const llama = (slug: string) => `https://icons.llamao.fi/icons/protocols/${slug}?w=48&h=48`;
@@ -664,6 +677,58 @@ export function railIconUrls(railName: string): string[] {
 /** The first hop's logo, or null when none is known. */
 export function railIconUrl(railName: string): string | null {
   return railIconUrls(railName)[0] ?? null;
+}
+
+/**
+ * Same-chain swap venues (adapter display names), keyed by venueKey. Slugs are DefiLlama's own logo fields,
+ * each checked against the chain the venue runs on and looked at (2026-12-11), not guessed.
+ */
+const VENUE_ICONS: Record<string, string> = {
+  uni: llama("uniswap"), uniswap: llama("uniswap"),
+  pancake: llama("pancakeswap"), pancakeswap: llama("pancakeswap"),
+  sushi: llama("sushi"), sushiswap: llama("sushi"),
+  lfj: llama("trader-joe"), liquiditybook: llama("trader-joe"), lb2: llama("trader-joe"), traderjoe: llama("trader-joe"),
+  aero: llama("aero"), aerodrome: llama("aerodrome"), velodrome: llama("velodrome-v2"),
+  "9inch": llama("9inch"), "9mm": llama("9mm"), alienbase: llama("alien-base"), apeswap: llama("apeswap-amm"),
+  archery: llama("archery"), balancer: llama("balancer"), baseswap: llama("baseswap"), blackhole: llama("blackhole"),
+  bulla: llama("bulla-exchange"), camelot: llama("camelot"), capricorn: llama("capricorn"), dackieswap: llama("dackieswap"),
+  deltaswap: llama("deltaswap"), equalizer: llama("equalizer"), fstswap: llama("fstswap"), giga: llama("giga"),
+  gt3: llama("gt3"), hydrex: llama("hydrex"), hyperswap: llama("hyperswap"), kittenswap: llama("kittenswap-cl"),
+  kodiak: llama("kodiak"), lfgswap: llama("lfgswap"), metropolis: llama("metropolis-exchange"), nest: llama("nest"),
+  octoswap: llama("octoswap"), pangolin: llama("pangolin"), pharaoh: llama("pharaoh-v3"), phux: llama("phux"),
+  powswap: llama("powswap"), projectx: llama("project-x"), pulsex: llama("pulsex"), quickswap: llama("quickswap"),
+  ramses: llama("ramses-v2"), sailor: llama("sailor"), saphyre: llama("saphyre"), shadow: llama("shadow-exchange"),
+  sheriff: llama("sheriff"), silverswap: llama("silverswap"), sparkswap: llama("sparkswap"), spookyswap: llama("spookyswap"),
+  squadswap: llama("squadswap"), swapbased: llama("swapbased"), swapx: llama("swapx"), thena: llama("thena"),
+  ultrasolid: llama("ultrasolid"), unitflow: llama("unitflow-finance-v3"), up: llama("up"), upheaval: llama("upheaval-v3"),
+  wagmi: llama("wagmi"), wdex: llama("w-dex"), winnieswap: llama("winnieswap"), yakafinance: llama("yaka-finance"),
+  // EMPX's own stable pool carries the EMPX mark, as RFQ does.
+  empxstable: "/favicon-32x32.png",
+};
+/** Pool-named venues ("Curve3Pool", "PancakeStableswapUSDT/USDC", "Tricrypto(…)") resolve by prefix. */
+const VENUE_PREFIX_ICONS: [string, string][] = [
+  ["curve", llama("curve")], ["tricrypto", llama("curve")], ["pancake", llama("pancakeswap")],
+];
+
+/** "Uniswap V3" → "uniswap", "ThenaV3Algebra" → "thena", "LFJV2.1" → "lfj", "MetropolisLB" → "metropolis". */
+function venueKey(venue: string): string {
+  let key = venue.toLowerCase().replace(/[^a-z0-9]/g, "");
+  for (let prev = ""; prev !== key;) {
+    prev = key;
+    key = key.replace(/(v\d+|legacy|slipstream|algebra|integral|lb)$/, "");
+  }
+  return key;
+}
+
+function venueIcon(venue: string): string | undefined {
+  const key = venueKey(venue);
+  return VENUE_ICONS[key] ?? VENUE_PREFIX_ICONS.find(([prefix]) => key.startsWith(prefix))?.[1];
+}
+
+/** One logo per venue of a swap route ("Uniswap V3 → Aero"), each once. Unknown venues get none. */
+export function venueIconUrls(venues: string): string[] {
+  const urls = venues.split(" → ").map(venueIcon);
+  return [...new Set(urls.filter((u): u is string => !!u))];
 }
 
 function RailCard({ rail, onClick }: { rail: RailCardData; onClick: () => void }) {
