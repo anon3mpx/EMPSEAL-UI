@@ -15,6 +15,7 @@ import hyperEVMTokens from './hyperEVM.json';
 import robinhoodTokens from './robinhood.json';
 import elysiumTokens from './elysium.json';
 import arcTokens from './arc.json';
+import cronosTokens from './cronos.json';
 
 export const CHAIN_TOKENS: Record<number, any[]> = {
   369: pulsechainTokens,
@@ -34,4 +35,5 @@ export const CHAIN_TOKENS: Record<number, any[]> = {
   4663: robinhoodTokens,
   99901: elysiumTokens,
   5042: arcTokens,
+  25: cronosTokens,
 };

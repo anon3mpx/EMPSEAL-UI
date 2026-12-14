@@ -55,6 +55,7 @@ const SUPPORTED_CHAIN_IDS = [
   4663,              // Robinhood
   5042,              // Arc
   99901,             // Elysium
+  25,                // Cronos
 ];
 
 // Friendly chain-name lookup for the most common "wrong-network" cases.
@@ -78,6 +79,7 @@ const CHAIN_NAMES = {
   4663:   "Robinhood",
   5042:   "Arc",
   99901:  "Elysium",
+  25:     "Cronos",
   10001:  "EthereumPOW",
 };
 

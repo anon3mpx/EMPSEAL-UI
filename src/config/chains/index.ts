@@ -450,4 +450,32 @@ export const SUPPORTED_CHAINS: Record<number, ChainConfig> = {
       "0x3600000000000000000000000000000000000000", // USDC
     ],
   },
+  // Cronos EVM. Bridged USDC.e and Circle-issued USDC share the "USDC"
+  // symbol on indexers, so both are keyed by address.
+  25: {
+    chainId: 25,
+    name: "Cronos",
+    symbol: "cronos",
+    routerAddress: "0x097797df06707cf77322E3f7620e29Fdb04268d3",
+    wethAddress: "0x5C7F8A570d578ED84E63fdFA7b1eE72dEae1AE23",
+    priceApi: {
+      baseUrl: "https://api.geckoterminal.com/api/v2",
+      tokenPriceEndpoint: "simple/networks/cro/token_price",
+      graphEndpoint: "networks/cro/pools",
+    },
+    quoteHopFallback: {
+      strategy: "decrement_to_one",
+      minStep: 1,
+    },
+    blockExplorer: "https://explorer.cronos.org/tx/",
+    blockExplorerName: "Cronos Explorer",
+    rpcUrl: getPrimaryRpcUrl(25, "https://evm.cronos.org"),
+    maxHops: 3,
+    blockTime: 1,
+    stableTokens: [
+      "0xc21223249CA28397B4B6541dfFaEcC539BfF0c59", // USDC.e (bridged)
+      "0x3D7F2C478aAfdB65542BCB44bCeeC05849999d2D", // USDC (Circle-issued)
+      "0x66e428c3f67a68878562e79A0234c1F83c208770", // USDT
+    ],
+  },
 };

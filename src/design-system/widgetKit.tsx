@@ -702,6 +702,7 @@ const VENUE_ICONS: Record<string, string> = {
   squadswap: llama("squadswap"), swapbased: llama("swapbased"), swapx: llama("swapx"), thena: llama("thena"),
   ultrasolid: llama("ultrasolid"), unitflow: llama("unitflow-finance-v3"), up: llama("up"), upheaval: llama("upheaval-v3"),
   wagmi: llama("wagmi"), wdex: llama("w-dex"), winnieswap: llama("winnieswap"), yakafinance: llama("yaka-finance"),
+  vvsstandard: llama("vvs-standard"), vvsflawless: llama("vvs-flawless"), cronaswap: llama("cronaswap"), obsidian: llama("obsidian"),
   // EMPX's own stable pool carries the EMPX mark, as RFQ does.
   empxstable: "/favicon-32x32.png",
 };
