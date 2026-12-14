@@ -119,6 +119,13 @@ export const getChainConfig = (chainId: number) => {
         wethAddress:
           "0x0000000000000000000000000000000000000000" as `0x${string}`,
       };
+    case 25: // Cronos
+      return {
+        routerAddress:
+          "0x097797df06707cf77322E3f7620e29Fdb04268d3" as `0x${string}`,
+        wethAddress:
+          "0x5C7F8A570d578ED84E63fdFA7b1eE72dEae1AE23" as `0x${string}`,
+      };
     default:
       throw new Error(`Chain ${chainId} not supported`);
   }

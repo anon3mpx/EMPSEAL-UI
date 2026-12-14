@@ -15,6 +15,7 @@ import hyperEVMAdapters from './hyperEVM.json';
 import robinhoodAdapters from './robinhood.json';
 import elysiumAdapters from './elysium.json';
 import arcAdapters from './arc.json';
+import cronosAdapters from './cronos.json';
 
 export const CHAIN_ADAPTERS: Record<number, any[]> = {
   369: pulsechainAdapters,
@@ -34,4 +35,5 @@ export const CHAIN_ADAPTERS: Record<number, any[]> = {
   4663: robinhoodAdapters,
   99901: elysiumAdapters,
   5042: arcAdapters,
+  25: cronosAdapters,
 };

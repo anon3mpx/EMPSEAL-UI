@@ -37,6 +37,7 @@ import {
   ROBINHOOD_ROUTER_ABI,
   ELYSIUM_ROUTER_ABI,
   ARC_ROUTER_ABI,
+  CRONOS_ROUTER_ABI,
 } from "./abis/empSealRouterAbi";
 import Tokens from "../pages/tokenList.json";
 import { convertToBigInt } from "./utils";
@@ -145,6 +146,12 @@ const ROUTER_FUNCTION_NAMES = {
     swapFromNative: "swapNoSplitFromETH",
     swapToNative: "swapNoSplitToETH",
     swapWithPermit: "swapNoSplitToETHWithPermit"
+  },
+  // Cronos
+  25: {
+    swapFromNative: "swapNoSplitFromETH",
+    swapToNative: "swapNoSplitToETH",
+    swapWithPermit: "swapNoSplitToETHWithPermit"
   }
 } as const;
 
@@ -191,6 +198,8 @@ const getWrappedTokenABI = (chainId: number) => {
       return WHYPE;
     case 5042: // Arc (no wrapped native; never used)
       return WETH;
+    case 25: // Cronos (WCRO is a standard WETH9)
+      return WETH;
     case 369: // Pulsechain
     default:
       return WPLS;
@@ -235,6 +244,8 @@ const getRouterABI = (chainId: number) => {
       return ELYSIUM_ROUTER_ABI;
     case 5042: // Arc
       return ARC_ROUTER_ABI;
+    case 25: // Cronos
+      return CRONOS_ROUTER_ABI;
     case 369: // Pulsechain
     default:
       return PLS_ROUTER_ABI;

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createRouter, getChainConfig } from "empx-swap-sdk";
+import { SUPPORTED_CHAINS } from "../../config/chains";
 
 describe("empx-swap-sdk split surface", () => {
-  it("exposes the 2.4 split lifecycle and optimized chain registry", () => {
+  it("exposes the split lifecycle the swap hooks call (single routing since 2.7)", () => {
     const router = createRouter(42161);
     const config = getChainConfig(42161);
 
@@ -16,4 +17,18 @@ describe("empx-swap-sdk split surface", () => {
       config.USD_STABLE,
     ]));
   });
+
+  // Robinhood, Elysium and Arc joined the SDK registry in 2.8, Cronos in 2.9.
+  // The app's local fallback must hit the same router the SDK quotes against.
+  it.each([4663, 99901, 5042, 25])(
+    "creates an SDK router for chain %i that matches the app config",
+    (chainId) => {
+      expect(() => createRouter(chainId)).not.toThrow();
+      const sdk = getChainConfig(chainId);
+      const app = SUPPORTED_CHAINS[chainId];
+
+      expect(sdk.ROUTER_ADDRESS.toLowerCase()).toBe(app.routerAddress.toLowerCase());
+      expect(sdk.WRAPPED_NATIVE.toLowerCase()).toBe(app.wethAddress.toLowerCase());
+    },
+  );
 });

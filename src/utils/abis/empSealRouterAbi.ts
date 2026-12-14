@@ -2423,6 +2423,8 @@ export const ROBINHOOD_ROUTER_ABI = HYPEREVM_ROUTER_ABI;
 export const ELYSIUM_ROUTER_ABI = HYPEREVM_ROUTER_ABI;
 // Arc (5042) runs the same launch router, deployed ERC-20 only.
 export const ARC_ROUTER_ABI = HYPEREVM_ROUTER_ABI;
+// Cronos (25) runs the same launch router.
+export const CRONOS_ROUTER_ABI = HYPEREVM_ROUTER_ABI;
 
 // For backward compatibility
 export const EMPSEALROUTERABI = PLS_ROUTER_ABI;

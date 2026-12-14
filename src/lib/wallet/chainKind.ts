@@ -92,6 +92,7 @@ const EVM_CHAIN_IDS = new Set<number>([
   4663,   // Robinhood
   5042,   // Arc
   99901,  // Elysium
+  25,     // Cronos
   8453,   // Base
   10001,  // EthereumPOW
   42161,  // Arbitrum
