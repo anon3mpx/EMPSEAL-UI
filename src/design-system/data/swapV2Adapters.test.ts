@@ -12,6 +12,7 @@ import {
   getSwapRouteLabel,
   normalizeSdkPreparedRoute,
   pickToken,
+  swapPairType,
   toSwapHookToken,
   type SwapHookToken,
 } from "./swapV2Adapters";
@@ -305,5 +306,19 @@ describe("pickToken", () => {
   it("falls back to the ticker only when it is unique and the pick has no address", () => {
     expect(pickToken([usdc, pepeA], { ticker: "USDC" })).toBe(usdc);
     expect(pickToken([pepeA, pepeB], { ticker: "PEPE" })).toBeNull();
+  });
+});
+
+describe("swapPairType", () => {
+  const usdc = toSwapHookToken(usdcToken, chain);
+  const eth = toSwapHookToken(ethToken, chain);
+
+  it("classes listed tokens by ticker", () => {
+    expect(swapPairType(usdc, eth)).toBe("V/S");
+  });
+  it("never treats an imported token as a stablecoin because of the ticker it gave itself", () => {
+    const fake = toSwapHookToken({ ...usdcToken, address: "0x9a1f000000000000000000000000000000003c7a", imported: true }, chain);
+    expect(swapPairType(fake, eth)).toBe("V/V");
+    expect(swapPairType(fake, usdc)).toBe("V/S");
   });
 });

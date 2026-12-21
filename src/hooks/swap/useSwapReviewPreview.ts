@@ -16,6 +16,9 @@ export function useSwapReviewPreview(i: {
   account: string | undefined;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   preparedRoute: any;
+  /** Ready-to-simulate tx (e.g. Split API executor calldata); bypasses SDK route preparation. */
+  directTx?: { to: string; data: string; value: string } | null;
+  approvalSpenderLabel?: string;
   needsApproval: boolean;
   fromTicker: string;
   fromAmount: string;
@@ -27,7 +30,23 @@ export function useSwapReviewPreview(i: {
   const { router } = useEmpxRouter({ chainId: i.chainId });
   const client = usePublicClient({ chainId: i.chainId });
   const [preview, setPreview] = useState<TxPreview | null>(null);
-  const { open, account, preparedRoute, needsApproval, fromTicker, fromAmount, toTicker, expected, minimum, nativeUsd } = i;
+  const {
+    open,
+    account,
+    preparedRoute,
+    directTx,
+    approvalSpenderLabel = "EMPX router",
+    needsApproval,
+    fromTicker,
+    fromAmount,
+    toTicker,
+    expected,
+    minimum,
+    nativeUsd,
+  } = i;
+  const directTo = directTx?.to;
+  const directData = directTx?.data;
+  const directValue = directTx?.value;
 
   useEffect(() => {
     if (!open || !account || !client) {
@@ -37,20 +56,24 @@ export function useSwapReviewPreview(i: {
     let live = true;
     (async () => {
       let tx: { to: string; data: string; value: string } | null = null;
-      if (!needsApproval && preparedRoute?.source === "sdk") {
-        try {
-          const prepared = await prepareExecutableSdkRoute({ route: preparedRoute, router, sender: account });
-          const c = prepared.calldata as Calldata;
-          tx = { to: c.to, data: c.data, value: String(c.value ?? "0") };
-        } catch {
-          tx = null;
+      if (!needsApproval) {
+        if (directTo && directData) {
+          tx = { to: directTo, data: directData, value: directValue ?? "0" };
+        } else if (preparedRoute?.source === "sdk") {
+          try {
+            const prepared = await prepareExecutableSdkRoute({ route: preparedRoute, router, sender: account });
+            const c = prepared.calldata as Calldata;
+            tx = { to: c.to, data: c.data, value: String(c.value ?? "0") };
+          } catch {
+            tx = null;
+          }
         }
       }
       const p = await previewTx({
         account,
         tx,
         needsApproval,
-        approvalLabel: `${fromTicker} for EMPX router`,
+        approvalLabel: `${fromTicker} for ${approvalSpenderLabel}`,
         debit: { ticker: fromTicker, amount: fromAmount },
         credit: { ticker: toTicker, expected, minimum },
         call: (t) => client.call({ account: t.account as `0x${string}`, to: t.to as `0x${string}`, data: t.data as `0x${string}`, value: t.value }),
@@ -67,7 +90,7 @@ export function useSwapReviewPreview(i: {
     return () => {
       live = false;
     };
-  }, [open, account, client, router, preparedRoute, needsApproval, fromTicker, fromAmount, toTicker, expected, minimum, nativeUsd]);
+  }, [open, account, client, router, preparedRoute, directTo, directData, directValue, approvalSpenderLabel, needsApproval, fromTicker, fromAmount, toTicker, expected, minimum, nativeUsd]);
 
   return preview;
 }

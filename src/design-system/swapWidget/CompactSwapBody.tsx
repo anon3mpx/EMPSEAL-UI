@@ -124,7 +124,9 @@ export function CompactSwapBody(props: CompactSwapBodyProps) {
         <>
           <RouteDiagram
             fromLogo={fromToken?.logo}
+            fromTicker={fromToken?.ticker}
             toLogo={toToken?.logo}
+            toTicker={toToken?.ticker}
             splitBranches={props.splitBranches}
             routeHops={props.routeHops}
             bestRoute={props.bestRoute}

@@ -47,6 +47,7 @@ function normalizePathResult(result) {
  * @returns same shape as the pre-W3 hook
  */
 export function useSwapQuoteFetch({
+  enabled = true,
   chainId,
   routerAddress,     // kept for shape compat; SDK reads from chain config
   wethAddress,       // ditto
@@ -86,11 +87,12 @@ export function useSwapQuoteFetch({
   // ─── Quote-enabled gate ──────────────────────────────────────────────────
   const isQuoteEnabled = useMemo(
     () =>
+      enabled &&
       !!selectedTokenA &&
       !!selectedTokenB &&
       !!debouncedAmountIn &&
       parseFloat(debouncedAmountIn) > 0,
-    [selectedTokenA, selectedTokenB, debouncedAmountIn],
+    [enabled, selectedTokenA, selectedTokenB, debouncedAmountIn],
   );
 
   // ─── Resolve token addresses to chain-friendly form (EMPTY → wrapped) ────
@@ -251,6 +253,7 @@ export function useSwapQuoteFetch({
 
   // ─── Single-token spot rate (for the "1 X = Y Z" display) ────────────────
   const singleTokenEnabled =
+    enabled &&
     !isDirectRoute &&
     !!selectedTokenA &&
     !!selectedTokenB &&

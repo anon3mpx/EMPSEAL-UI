@@ -54,4 +54,31 @@ describe("useSwapReviewPreview", () => {
     expect(result.current?.approvals).toBe("ETH for EMPX router");
     expect(call).not.toHaveBeenCalled();
   });
+
+  it("simulates directTx directly (Split API path) with custom approval spender label", async () => {
+    const directTx = { to: "0xexec", data: "0xdead", value: "100" };
+    const { result } = renderHook(() =>
+      useSwapReviewPreview({
+        ...base,
+        preparedRoute: null,
+        directTx,
+        approvalSpenderLabel: "EMPX split executor",
+      }),
+    );
+    await waitFor(() => expect(result.current?.status).toBe("ok"));
+    expect(splitSwap).not.toHaveBeenCalled();
+    expect(call).toHaveBeenCalledWith({ account: "0xabc", to: "0xexec", data: "0xdead", value: 100n });
+
+    const needingApproval = renderHook(() =>
+      useSwapReviewPreview({
+        ...base,
+        preparedRoute: null,
+        directTx,
+        needsApproval: true,
+        approvalSpenderLabel: "EMPX split executor",
+      }),
+    );
+    await waitFor(() => expect(needingApproval.result.current?.status).toBe("after-approval"));
+    expect(needingApproval.result.current?.approvals).toBe("ETH for EMPX split executor");
+  });
 });

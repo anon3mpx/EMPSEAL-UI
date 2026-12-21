@@ -150,4 +150,12 @@ describe("useSwapQuoteFetch progressive routing", () => {
     expect(result.current.preparedRoute).toBe(fast);
     expect(result.current.data.amounts.at(-1)).toBe(2_000_000n);
   });
+
+  it("stays idle when disabled (e.g. while Split API is active)", () => {
+    const { result } = renderHook(() => useSwapQuoteFetch({ ...hookInput(), enabled: false }));
+    expect(result.current.isQuoteEnabled).toBe(false);
+    expect(result.current.quoteLoading).toBe(false);
+    expect(mocks.prepareSwapRoute).not.toHaveBeenCalled();
+    expect(mocks.router.findBestPath).not.toHaveBeenCalled();
+  });
 });
