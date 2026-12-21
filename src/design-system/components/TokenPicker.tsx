@@ -5,7 +5,8 @@
 // prototype's picker (public/swap-experience.html): slab modal, inset search
 // with a left accent bar, underline tabs, flat chips, square chain badge.
 
-import { ReactNode, useMemo, useState } from "react";
+import { ReactNode, useEffect, useMemo, useState } from "react";
+import { isAddress } from "viem";
 import Modal from "./Modal";
 import TokenLogo from "./TokenLogo";
 import TokenTrustConfirm from "./TokenTrustConfirm";
@@ -61,6 +62,8 @@ interface TokenPickerProps {
   /** Unverified tokens already confirmed once (`ackKeyOf` keys). */
   acknowledged?: Set<string>;
   onAcknowledge?: (key: string) => void;
+  /** Finds a token that is not listed by its pasted address; null when there is none. */
+  onLookup?: (address: string) => Promise<PickerToken | null>;
 }
 
 export default function TokenPicker({
@@ -77,6 +80,7 @@ export default function TokenPicker({
   showBadges = true,
   acknowledged,
   onAcknowledge,
+  onLookup,
 }: TokenPickerProps) {
   const [query, setQuery] = useState("");
   const [activeChain, setActiveChain] = useState<string>("ALL");
@@ -100,6 +104,22 @@ export default function TokenPicker({
       );
     });
   }, [tokens, query, activeChain]);
+
+  // A pasted address that matches nothing in the list is looked up on chain.
+  const pasted = query.trim();
+  const lookupAddress = onLookup && filtered.length === 0 && isAddress(pasted, { strict: false }) ? pasted : null;
+  const [lookup, setLookup] = useState<PickerToken | "loading" | "missing" | "failed">("loading");
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!lookupAddress || !onLookup) return;
+    let stale = false;
+    setLookup("loading");
+    onLookup(lookupAddress).then(
+      (token) => { if (!stale) setLookup(token ?? "missing"); },
+      () => { if (!stale) setLookup("failed"); },
+    );
+    return () => { stale = true; };
+  }, [lookupAddress, onLookup, attempt]);
 
   // Sort: balance-holders first (by value), then verified, then the incoming
   // order (token lists arrive rank-sorted). Array.sort is stable.
@@ -288,7 +308,35 @@ export default function TokenPicker({
         />
       ) : (
       <div role="listbox" aria-label="Tokens" style={{ display: "flex", flexDirection: "column", marginRight: -8, paddingRight: 8 }}>
-        {sorted.length === 0 ? (
+        {lookupAddress && typeof lookup === "object" ? (
+          <>
+            <GroupHeader label="Found by address" />
+            <TokenRow
+              token={lookup}
+              isSelected={matchesSelected(lookup, selected)}
+              onSelect={pick}
+              showBalances={showBalances}
+              showBadges={showBadges}
+            />
+          </>
+        ) : lookupAddress ? (
+          <div role="status" style={{ padding: "32px 20px", textAlign: "center", color: "rgba(255,255,255,0.40)", fontSize: 13 }}>
+            {lookup === "loading" && "Looking up this address…"}
+            {lookup === "missing" && "No supported token at this address on this network."}
+            {lookup === "failed" && (
+              <>
+                <p style={{ margin: "0 0 8px" }}>Could not read this address.</p>
+                <button
+                  type="button"
+                  onClick={() => setAttempt((n) => n + 1)}
+                  style={{ background: "none", border: "none", color: "var(--widget-primary, #FF8A00)", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "Inter, sans-serif" }}
+                >
+                  Try again
+                </button>
+              </>
+            )}
+          </div>
+        ) : sorted.length === 0 ? (
           <div
             style={{
               padding: "32px 20px",
@@ -299,7 +347,7 @@ export default function TokenPicker({
           >
             <p style={{ margin: "0 0 4px" }}>No tokens match "{query}"</p>
             <p style={{ margin: 0, fontSize: 11 }}>
-              Try a different search or paste a token address.
+              {onLookup ? "Try a different search or paste a token address." : "Try a different search."}
             </p>
           </div>
         ) : (

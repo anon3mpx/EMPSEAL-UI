@@ -16,6 +16,8 @@ export interface SplitBranch {
   pct: number;
   /** Optional intermediate hops along this branch */
   intermediateTickers?: string[];
+  /** Optional pool qualifier (e.g. "0.30%" fee tier for Uniswap V4 pools) */
+  detail?: string;
 }
 
 interface SplitRouteVisualizationProps {
@@ -258,9 +260,14 @@ export default function SplitRouteVisualization({
                 via
               </span>
               <span style={{ color: "#fff", fontWeight: 500 }}>{b.via}</span>
+              {b.detail && (
+                <span style={{ color: "rgba(255,255,255,0.45)", fontSize: 10, fontVariantNumeric: "tabular-nums" }}>
+                  · {b.detail}
+                </span>
+              )}
               {b.intermediateTickers && b.intermediateTickers.length > 0 && (
                 <span style={{ color: "rgba(255,255,255,0.40)", fontSize: 10 }}>
-                  · {b.intermediateTickers.join(" → ")}
+                  via {b.intermediateTickers.join(" → ")}
                 </span>
               )}
             </span>

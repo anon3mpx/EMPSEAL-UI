@@ -316,7 +316,9 @@ export default function EmpxSwapWidget({
           </div>
           <RouteDiagram
             fromLogo={fromToken?.logo}
+            fromTicker={fromToken?.ticker}
             toLogo={toToken?.logo}
+            toTicker={toToken?.ticker}
             splitBranches={splitBranches}
             routeHops={routeHops}
             bestRoute={bestRoute}

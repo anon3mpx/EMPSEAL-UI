@@ -27,6 +27,8 @@ export interface V2TokenConfig {
   trust?: TokenTrust;
   /** List rank from the token config (lower is more traded). */
   rank?: number;
+  /** Added by the user from a pasted address; its ticker is unchecked. */
+  imported?: boolean;
 }
 
 interface TokenJsonEntry {

@@ -2,6 +2,7 @@ import { formatUnits, parseUnits } from "viem";
 
 import type { RouteHop, SplitBranch } from "../components";
 import { CHAIN_ADAPTERS } from "../../config/adapters";
+import { classifyPair } from "./empxRegistry";
 import type { V2ChainConfig } from "./v2ChainView";
 import type { V2TokenConfig } from "./v2TokenView";
 import type { TokenTrust } from "./tokenTrust";
@@ -23,6 +24,8 @@ export interface SwapHookToken {
   logoUrl?: string;
   isNative?: boolean;
   trust?: TokenTrust;
+  /** Added by the user from a pasted address; its ticker is unchecked. */
+  imported?: boolean;
 }
 
 export interface SwapQuoteLike {
@@ -160,7 +163,7 @@ function addressKey(address: string | undefined): string {
 
 const ADDRESS_LIKE = /^0x[0-9a-fA-F]{40}$/;
 
-function resolveAdapterDisplayName(chainId: number | undefined, adapter?: string): string | undefined {
+export function resolveAdapterDisplayName(chainId: number | undefined, adapter?: string): string | undefined {
   const raw = adapter?.trim();
   if (!raw) return undefined;
   if (!ADDRESS_LIKE.test(raw)) return raw.replace(/Adapter$/i, "");
@@ -290,7 +293,14 @@ export function toSwapHookToken(token: V2TokenConfig, chain: V2ChainConfig): Swa
     logoUrl: token.logoUrl,
     isNative: token.isNative,
     trust: token.trust,
+    imported: token.imported,
   };
+}
+
+/** Fee and slippage class. An imported token names itself, so its ticker never makes it a stablecoin. */
+export function swapPairType(from: SwapHookToken, to: SwapHookToken) {
+  const ticker = (t: SwapHookToken) => (t.imported ? "" : t.ticker);
+  return classifyPair(ticker(from), ticker(to));
 }
 
 /**

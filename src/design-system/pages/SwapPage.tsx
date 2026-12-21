@@ -10,7 +10,23 @@
 // Wallet connection wired through useWalletConnection() — bridges wagmi v2
 // with the design-system WalletModal / WalletButton components.
 
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { usePublicClient } from "wagmi";
+import { parseUnits } from "viem";
+import { isSplitApiChain } from "../data/splitApi";
+import {
+  buildSplitQuoteBranches,
+  buildSplitQuoteReviewTx,
+  buildSplitQuoteRouteHops,
+  formatSplitQuoteMinReceived,
+  formatSplitQuoteOutput,
+  getSplitQuoteBestRoute,
+  getSplitQuoteFreshness,
+  getSplitQuotePairType,
+  getSplitQuotePriceImpactBps,
+  getSplitQuoteRouteLabel,
+} from "../data/splitApiAdapters";
+import { useSplitApiSwap } from "../hooks/useSplitApiSwap";
 import {
   AccountModal,
   ChainLogo,
@@ -37,9 +53,10 @@ import { useV2Balances } from "../hooks/useV2Balances";
 import { useAccountSnapshot } from "../hooks/useAccountSnapshot";
 import { V2_AGGREGATOR_CHAINS, getV2Chain } from "../data/v2ChainView";
 import { getTokensForChain } from "../data/v2TokenView";
+import { importedTokenConfig, importedTokensForChain, lookupImportToken, rememberImportedToken } from "../data/importedTokens";
 import { getExplorerAddressUrl, getExplorerTxUrl } from "../data/explorers";
 import { formatUSD, useUnifiedPrice } from "../hooks/useUnifiedPrice";
-import { classifyPair, modeAFeeBps } from "../data/empxRegistry";
+import { modeAFeeBps } from "../data/empxRegistry";
 
 import { resolveSwapPageChain } from "../data/swapPageChainState";
 import { calculatePriceImpactBps } from "../data/tradeMetrics";
@@ -71,6 +88,7 @@ import {
   getSwapRouteLabel,
   normalizeSdkPreparedRoute,
   pickToken,
+  swapPairType,
   toSwapHookToken,
   type PreparedSwapRoute,
   type SwapHookToken,
@@ -168,10 +186,25 @@ export default function SwapPage() {
   const [slippageMode, setSlippageMode] = useState<SlippageMode>("auto");
 
   // Swap state — tokens sourced from shared V2 registry.
-  const tokensForChain: SwapHookToken[] = useMemo(() => {
+  const listedTokens: SwapHookToken[] = useMemo(() => {
     const configs = getTokensForChain(activeChain.id);
     return configs.map((token) => toSwapHookToken(token, activeV2Chain));
   }, [activeChain.id, activeV2Chain]);
+  // The list plus tokens the user imported by address. Kept apart from
+  // listedTokens so an import does not reset the trade below.
+  const [importVersion, setImportVersion] = useState(0);
+  const tokensForChain: SwapHookToken[] = useMemo(() => {
+    const imported = importedTokensForChain(activeChain.id, getTokensForChain(activeChain.id));
+    return [...listedTokens, ...imported.map((token) => toSwapHookToken(token, activeV2Chain))];
+    // importVersion re-reads storage after an import
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeChain.id, activeV2Chain, listedTokens, importVersion]);
+  const importClient = usePublicClient({ chainId: activeChain.id });
+  const lookupToken = useCallback(async (address: string): Promise<SwapHookToken | null> => {
+    if (!importClient) throw new Error(`No RPC for chain ${activeChain.id}`);
+    const token = await lookupImportToken(importClient, address);
+    return token && toSwapHookToken(importedTokenConfig(activeChain.id, token, getTokensForChain(activeChain.id)), activeV2Chain);
+  }, [activeChain.id, activeV2Chain, importClient]);
   const [fromToken, setFromToken] = useState<SwapHookToken | null>(null);
   // Picker rows: the chain's list with the wallet's balances merged in.
   const pickerTokens: SwapHookToken[] = useMemo(() => {
@@ -197,7 +230,7 @@ export default function SwapPage() {
 
   // Reset tokens when chain changes
   useEffect(() => {
-    const toks = tokensForChain;
+    const toks = listedTokens;
     // Idempotent (StrictMode runs this twice): the link keeps applying on the chain it first applied to, and is dropped once the chain changes.
     if (prefillAppliedOn.current != null && prefillAppliedOn.current !== activeChain.id) prefillSearch.current = null;
     const pending = prefillSearch.current;
@@ -209,7 +242,7 @@ export default function SwapPage() {
     setFromToken(from);
     setToToken(to);
     setFromAmount((applies && p.amount) || "1");
-  }, [activeChain.id, tokensForChain]);
+  }, [activeChain.id, listedTokens]);
 
   const connectedAddress = walletState.status === "connected" ? walletState.address : undefined;
   const {
@@ -235,11 +268,44 @@ export default function SwapPage() {
   const selectedFromToken = fromToken ? { ...fromToken, balance: fromBalance } : null;
   const selectedToToken = toToken ? { ...toToken, balance: toBalance } : null;
 
-  const pairType = fromToken && toToken ? classifyPair(fromToken.ticker, toToken.ticker) : "V/V";
+  const pairType = fromToken && toToken ? swapPairType(fromToken, toToken) : "V/V";
   const feeBps = modeAFeeBps(pairType);
   const autoSlippage = autoSlippageBps(pairType);
   // Auto follows the pair; execution, review and min-received all use this value.
   const slippageBps = slippageMode === "auto" ? autoSlippage : customSlippageBps;
+
+  // Direct native↔wrapped wrap/unwrap pairs never go through the Split API.
+  const isDirectWrapPair = useMemo(() => {
+    const weth = activeChainConfig?.wethAddress?.toLowerCase();
+    if (!weth || weth === EMPTY_SWAP_TOKEN_ADDRESS || !fromToken || !toToken) return false;
+    const fromAddr = fromToken.address.toLowerCase();
+    const toAddr = toToken.address.toLowerCase();
+    return (
+      (fromAddr === EMPTY_SWAP_TOKEN_ADDRESS && toAddr === weth) ||
+      (fromAddr === weth && toAddr === EMPTY_SWAP_TOKEN_ADDRESS)
+    );
+  }, [activeChainConfig?.wethAddress, fromToken, toToken]);
+
+  // ─── Split Router API — primary path on enabled chains, SDK/local fallback ─
+  const splitApiAmountIn = useMemo(() => {
+    if (!fromToken) return 0n;
+    try {
+      return parseUnits(deferredFromAmount.replace(/,/g, "") || "0", Number(fromToken.decimal) || 18);
+    } catch {
+      return 0n;
+    }
+  }, [deferredFromAmount, fromToken]);
+  const splitApi = useSplitApiSwap({
+    enabled: isSplitApiChain(activeChain.id) && !isDirectWrapPair,
+    chainId: activeChain.id,
+    tokenIn: fromToken?.address,
+    tokenOut: toToken?.address,
+    amountIn: splitApiAmountIn,
+    slippageBps,
+    account: connectedAddress,
+  });
+  const useSplitApi = splitApi.active && !splitApi.quoteError;
+  const splitQuote = useSplitApi ? splitApi.quote : null;
 
   const {
     data: quoteData,
@@ -248,10 +314,10 @@ export default function SwapPage() {
     splitQuoteLoading,
     quoteFallbackActive,
     quoteError,
-    isQuoteEnabled,
     isDirectRoute,
     refreshQuotes,
   } = useSwapQuoteFetch({
+    enabled: !useSplitApi,
     chainId: activeChain.id,
     routerAddress: activeChainConfig?.routerAddress,
     wethAddress: activeChainConfig?.wethAddress,
@@ -326,40 +392,58 @@ export default function SwapPage() {
     tokensForChain,
   ]);
   const quoteTradeInfo = preparedRoute?.tradeInfo ?? null;
+  const activePairType = getSplitQuotePairType(splitQuote, pairType);
+  const activeFeeBps = splitQuote ? splitQuote.feeBps : feeBps;
+  const toDecimals = toToken?.decimal ?? 18;
   const toAmount = useMemo(
     () => (isDirectRoute
       ? fromAmount
-      : formatPreparedSwapOutput(preparedRoute, quoteData, toToken?.decimal ?? 18)),
-    [fromAmount, isDirectRoute, preparedRoute, quoteData, toToken?.decimal],
+      : useSplitApi
+        ? formatSplitQuoteOutput(splitQuote, toDecimals)
+        : formatPreparedSwapOutput(preparedRoute, quoteData, toDecimals)),
+    [fromAmount, isDirectRoute, preparedRoute, quoteData, splitQuote, toDecimals, useSplitApi],
   );
   const toUSDValue = calculateUSDValue(toAmount, toTokenPriceUSD);
   const toAmountDisplay = toAmount ? formatDisplayAmount(toAmount) : toAmount;
   const totalCostUsd = fromUSDValue != null && toUSDValue != null ? Math.max(0, fromUSDValue - toUSDValue) : null;
-  const priceImpactBps = calculatePriceImpactBps(fromUSDValue, toUSDValue);
+  const priceImpactBps = getSplitQuotePriceImpactBps(
+    calculatePriceImpactBps(fromUSDValue, toUSDValue),
+    splitQuote,
+  );
   const minimumReceived = useMemo(
-    () => formatSwapQuoteOutput(
-      quoteTradeInfo
-        ? { amounts: [quoteTradeInfo.amountIn, quoteTradeInfo.amountOut], path: quoteTradeInfo.path, adapters: quoteTradeInfo.adapters }
-        : null,
-      toToken?.decimal ?? 18,
-    ),
-    [quoteTradeInfo, toToken?.decimal],
+    () => (useSplitApi
+      ? formatSplitQuoteMinReceived(splitQuote, toDecimals)
+      : formatSwapQuoteOutput(
+        quoteTradeInfo
+          ? { amounts: [quoteTradeInfo.amountIn, quoteTradeInfo.amountOut], path: quoteTradeInfo.path, adapters: quoteTradeInfo.adapters }
+          : null,
+        toDecimals,
+      )),
+    [quoteTradeInfo, splitQuote, toDecimals, useSplitApi],
   );
   const quoteFreshness = useMemo(
-    () => getSwapQuoteFreshness(quoteTradeInfo),
-    [quoteTradeInfo],
+    () => (useSplitApi
+      ? getSplitQuoteFreshness(splitQuote, splitApi.issuedAt)
+      : getSwapQuoteFreshness(quoteTradeInfo)),
+    [quoteTradeInfo, splitApi.issuedAt, splitQuote, useSplitApi],
   );
   const routeHops: RouteHop[] | undefined = useMemo(
-    () => preparedRoute?.routing === "single"
-      ? buildSwapRouteHops(quoteTradeInfo, activeV2Chain)
-      : undefined,
-    [activeV2Chain, preparedRoute?.routing, quoteTradeInfo],
+    () => (useSplitApi
+      ? buildSplitQuoteRouteHops(splitQuote, activeV2Chain, fromToken, toToken, tokensForChain)
+      : preparedRoute?.routing === "single"
+        ? buildSwapRouteHops(quoteTradeInfo, activeV2Chain)
+        : undefined),
+    [activeV2Chain, fromToken, preparedRoute?.routing, quoteTradeInfo, splitQuote, toToken, tokensForChain, useSplitApi],
   );
   const splitBranches = useMemo(
-    () => buildSwapSplitBranches(preparedRoute, activeChain.id),
-    [activeChain.id, preparedRoute],
+    () => (useSplitApi
+      ? buildSplitQuoteBranches(splitQuote, activeChain.id, tokensForChain)
+      : buildSwapSplitBranches(preparedRoute, activeChain.id)),
+    [activeChain.id, preparedRoute, splitQuote, tokensForChain, useSplitApi],
   );
-  const routeLabel = getSwapRouteLabel(preparedRoute);
+  const routeLabel = useSplitApi
+    ? getSplitQuoteRouteLabel(splitQuote)
+    : getSwapRouteLabel(preparedRoute);
   const routeVenueLogos = useMemo(() => {
     const venues = splitBranches?.map((branch) => branch.via) ?? routeHops?.map((hop) => hop.via) ?? [];
     return venueIconUrls(venues.filter((venue): venue is string => !!venue).join(" → "));
@@ -369,6 +453,7 @@ export default function SwapPage() {
     ? "Swap"
     : `${swapAction === "wrap" ? "Wrap" : "Unwrap"} ${fromToken?.ticker ?? "token"}`;
   const bestRoute = useMemo(() => {
+    if (useSplitApi) return getSplitQuoteBestRoute(splitQuote);
     if (preparedRoute?.routing === "split") {
       return `${preparedRoute.splits?.length ?? 0} route SDK split`;
     }
@@ -377,13 +462,14 @@ export default function SwapPage() {
       return `${Math.max(quoteTradeInfo.pathTokens.length - 1, 1)} hop ${preparedRoute?.source === "local" ? "local fallback" : "SDK route"}`;
     }
     return undefined;
-  }, [isDirectRoute, preparedRoute?.routing, preparedRoute?.source, preparedRoute?.splits?.length, quoteTradeInfo?.pathTokens, swapAction]);
+  }, [isDirectRoute, preparedRoute?.routing, preparedRoute?.source, preparedRoute?.splits?.length, quoteTradeInfo?.pathTokens, splitQuote, swapAction, useSplitApi]);
 
-  const isRefreshingQuote = deferredFromAmount !== fromAmount || quoteLoading;
+  const isQuoteLoading = useSplitApi ? splitApi.loading && !splitQuote : quoteLoading;
+  const isRefreshingQuote = deferredFromAmount !== fromAmount || isQuoteLoading;
   const {
-    swapStatus,
-    swapHash,
-    needsApproval,
+    swapStatus: sdkSwapStatus,
+    swapHash: sdkSwapHash,
+    needsApproval: sdkNeedsApproval,
     executionError: swapExecutionError,
     handleApprove,
     confirmSwap,
@@ -393,7 +479,7 @@ export default function SwapPage() {
     selectedTokenA: fromToken,
     selectedTokenB: toToken,
     amountIn: fromAmount,
-    debouncedAmountIn: deferredFromAmount,
+    debouncedAmountIn: useSplitApi ? "" : deferredFromAmount,
     tradeInfo: quoteTradeInfo,
     preparedRoute,
     protocolFee: feeBps,
@@ -409,12 +495,21 @@ export default function SwapPage() {
     // modal's warning, success in TradeSuccessModal.
     notify: swapNotify,
   });
+  const swapStatus = useSplitApi ? splitApi.status : sdkSwapStatus;
+  const swapHash = useSplitApi ? splitApi.txHash : sdkSwapHash;
+  const needsApproval = useSplitApi ? splitApi.needsApproval : sdkNeedsApproval;
   const isExecuting = ["APPROVING", "WAITING_FOR_CONFIRMATION", "SWAPPING"].includes(swapStatus);
+  const splitReviewTx = useMemo(
+    () => (useSplitApi ? buildSplitQuoteReviewTx(splitQuote, splitApi.quoteRecipient, connectedAddress) : null),
+    [connectedAddress, splitApi.quoteRecipient, splitQuote, useSplitApi],
+  );
   const reviewPreview = useSwapReviewPreview({
     open: showConfirm && !isExecuting,
     chainId: activeChain.id,
     account: connectedAddress,
-    preparedRoute,
+    preparedRoute: useSplitApi ? null : preparedRoute,
+    directTx: splitReviewTx,
+    approvalSpenderLabel: useSplitApi ? "EMPX split executor" : "EMPX router",
     needsApproval: Boolean(needsApproval),
     fromTicker: fromToken?.ticker ?? "",
     fromAmount,
@@ -423,12 +518,12 @@ export default function SwapPage() {
     minimum: minimumReceived || undefined,
     nativeUsd: nativePriceUSD,
   });
-  const hasQuote = !!preparedRoute && !!quoteTradeInfo;
-  const canOpenConfirm = hasQuote && Number(fromAmount) > 0;
+  const hasQuote = useSplitApi ? !!splitQuote : !!preparedRoute && !!quoteTradeInfo;
+  const canOpenConfirm = hasQuote && Number(fromAmount.replace(/,/g, "")) > 0;
   const cta = swapCta({
     walletConnected: walletState.status === "connected",
     amountEntered: Number(fromAmount.replace(/,/g, "")) > 0,
-    quoteLoading,
+    quoteLoading: isQuoteLoading,
     hasQuote,
     balance: selectedFromToken?.balance,
     amount: fromAmount,
@@ -440,6 +535,14 @@ export default function SwapPage() {
   // quote-source pill and error text.
   const quoteNotice: SwapNotice | undefined = executionError
     ? { tone: "error", text: executionError }
+    : useSplitApi
+      ? (splitQuote?.mode === "split" && splitQuote.improvementBps > 0
+        ? { tone: "info", text: `Split route saves +${(splitQuote.improvementBps / 100).toFixed(2)}% across ${splitQuote.legs.length} legs.` }
+        : !splitQuote && splitApi.loading
+          ? { tone: "info", text: "Finding best split route…" }
+          : undefined)
+    : splitApi.active && splitApi.quoteError
+      ? { tone: "info", text: `Split router unavailable (${splitApi.quoteError}) — using standard route.` }
     : quoteError && !quoteLoading
       ? { tone: "error", text: "SDK and local route preparation failed. Refresh the quote or try a different amount." }
       : splitQuoteLoading
@@ -475,15 +578,15 @@ export default function SwapPage() {
   useEffect(() => {
     if (swapStatus === "ERROR") {
       setExecutionError(
-        swapExecutionError ??
+        (useSplitApi ? splitApi.executionError : swapExecutionError) ??
           "Swap failed. Check wallet status, quote freshness, and token approval, then retry.",
       );
     }
-  }, [swapExecutionError, swapStatus]);
+  }, [splitApi.executionError, swapExecutionError, swapStatus, useSplitApi]);
 
   useEffect(() => {
-    if (quoteTradeInfo?.quoteId) setExecutionError(null);
-  }, [quoteTradeInfo?.quoteId]);
+    if (quoteTradeInfo?.quoteId || splitApi.issuedAt) setExecutionError(null);
+  }, [quoteTradeInfo?.quoteId, splitApi.issuedAt]);
 
   useEffect(() => {
     preloadTopLogos(activeChain.id);
@@ -584,8 +687,8 @@ export default function SwapPage() {
           toUsdValue={toUSDValue}
           onSelectToToken={() => setShowTokenPicker("to")}
           rate={rate}
-          pairType={pairType}
-          protocolFeeBps={feeBps}
+          pairType={activePairType}
+          protocolFeeBps={activeFeeBps}
           protocolFeeUSD={protocolFeeUSD ?? undefined}
           bestRoute={bestRoute}
           routeLabel={routeLabel}
@@ -602,14 +705,15 @@ export default function SwapPage() {
             issuedAt: quoteFreshness.issuedAt,
             validMs: quoteFreshness.validMs,
             onRefresh: () => {
-              void refreshQuotes();
+              if (useSplitApi) splitApi.refresh();
+              else void refreshQuotes();
             },
             // Never swap the route out from under an open review or a tx in flight.
             paused: showConfirm || isExecuting,
           } : undefined}
           notice={walletState.status === "connected" ? quoteNotice : undefined}
           swapDisabled={cta.disabled || isRefreshingQuote}
-          swapLoading={quoteLoading && !hasQuote}
+          swapLoading={isQuoteLoading && !hasQuote}
           walletConnected={walletState.status === "connected"}
           onConnect={() => setShowWalletModal(true)}
           onSwap={onSwap}
@@ -659,10 +763,16 @@ export default function SwapPage() {
           showBadges
           acknowledged={acknowledgedTokens}
           onAcknowledge={(key) => setAcknowledgedTokens(rememberAcknowledgedToken(key))}
+          onLookup={lookupToken}
           onSelect={(t) => {
             // The exact row clicked: a look-alike never resolves to the first token with its ticker.
-            const nextToken = pickToken(tokensForChain, t);
+            // A token found by address is not in the list yet; the picker passes back the one lookupToken returned.
+            const nextToken = pickToken(tokensForChain, t) ?? ((t as SwapHookToken).imported ? (t as SwapHookToken) : null);
             if (!nextToken) return;
+            if (nextToken.imported) {
+              rememberImportedToken(activeChain.id, nextToken);
+              setImportVersion((v) => v + 1);
+            }
             if (showTokenPicker === "from") setFromToken(nextToken);
             else setToToken(nextToken);
             rememberRecentToken(activeChain.id, tokenKeyOf(nextToken));
@@ -679,7 +789,12 @@ export default function SwapPage() {
         onClose={() => setShowRouteSheet(false)}
         title="Route"
         routes={hasQuote && toToken ? [{
-          name: routeLabel ?? "Best route",
+          name: splitQuote?.mode === "split"
+            ? `${splitQuote.legs.length}-way split`
+            : (routeLabel ?? "Best route"),
+          tag: splitQuote?.mode === "split" && splitQuote.improvementBps > 0
+            ? `+${(splitQuote.improvementBps / 100).toFixed(2)}%`
+            : undefined,
           mode: "A",
           outAmount: `${toAmountDisplay} ${toToken.ticker}`,
           eta: "~1 block",
@@ -689,8 +804,10 @@ export default function SwapPage() {
         detail={(
           <>
             <RouteDiagram
-              fromLogo={fromToken ? <TokenLogo ticker={fromToken.ticker} chainId={fromToken.chainId} address={fromToken.address} logoUrl={fromToken.logoUrl} isNative={fromToken.isNative} size={22} /> : undefined}
-              toLogo={toToken ? <TokenLogo ticker={toToken.ticker} chainId={toToken.chainId} address={toToken.address} logoUrl={toToken.logoUrl} isNative={toToken.isNative} size={22} /> : undefined}
+              fromLogo={fromToken ? <TokenLogo ticker={fromToken.ticker} chainId={fromToken.chainId} address={fromToken.address} logoUrl={fromToken.logoUrl} isNative={fromToken.isNative} size={20} /> : undefined}
+              fromTicker={fromToken?.ticker}
+              toLogo={toToken ? <TokenLogo ticker={toToken.ticker} chainId={toToken.chainId} address={toToken.address} logoUrl={toToken.logoUrl} isNative={toToken.isNative} size={20} /> : undefined}
+              toTicker={toToken?.ticker}
               splitBranches={splitBranches}
               routeHops={routeHops}
               bestRoute={bestRoute}
@@ -702,9 +819,21 @@ export default function SwapPage() {
 
       <ConfirmTradeModal
         open={showConfirm}
-        onClose={() => setShowConfirm(false)}
+        onClose={() => {
+          setShowConfirm(false);
+          setExecutionError(null);
+          if (splitApi.status === "ERROR") splitApi.resetExecution();
+        }}
         onConfirm={() => {
           setExecutionError(null);
+          if (useSplitApi) {
+            void splitApi.execute().then((hash) => {
+              if (!hash) return;
+              setShowConfirm(false);
+              setShowSuccess(true);
+            });
+            return;
+          }
           void (needsApproval ? handleApprove() : confirmSwap());
         }}
         confirming={isExecuting}
@@ -723,8 +852,9 @@ export default function SwapPage() {
         routeLabel={routeLabel}
         splitBranches={splitBranches}
         feeRows={[
-          { label: "Pair type",     value: pairType.replace("/", " / ") },
-          { label: "Protocol fee",  value: `${feeBps} bps`, sub: protocolFeeUSD == null ? undefined : `· ${formatUSD(protocolFeeUSD)}`, accent: true },
+          { label: "Pair type",     value: activePairType.replace("/", " / ") },
+          { label: "Protocol fee",  value: `${activeFeeBps} bps`, sub: protocolFeeUSD == null ? undefined : `· ${formatUSD(protocolFeeUSD)}`, accent: true },
+          ...(splitQuote ? [{ label: "Split executor", value: shortHash(splitQuote.splitExecutor ?? ""), muted: true }] : []),
           { label: "Best route",    value: bestRoute ?? "SDK route unavailable" },
           ...(routeLabel ? [{ label: "Route type", value: routeLabel, accent: true as const }] : []),
           { label: "Min. received", value: `${minimumReceived} ${toToken?.ticker || ""}`, muted: true },
@@ -737,7 +867,8 @@ export default function SwapPage() {
         quoteIssuedAt={quoteFreshness?.issuedAt}
         quoteValidMs={quoteFreshness?.validMs}
         onRefreshQuote={() => {
-          void refreshQuotes();
+          if (useSplitApi) splitApi.refresh();
+          else void refreshQuotes();
         }}
         warning={executionError ?? undefined}
         preview={reviewPreview}
