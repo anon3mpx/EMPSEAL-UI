@@ -64,11 +64,14 @@ const makeQuote = (over: Partial<SplitQuote> = {}): SplitQuote => ({
 describe("splitApi", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("enables Elysium (99901), Arc (5042), and Robinhood (4663)", () => {
+  it("enables Arbitrum (42161), Base (8453), Elysium (99901), Arc (5042), and Robinhood (4663)", () => {
+    expect(isSplitApiChain(42161)).toBe(true);
+    expect(isSplitApiChain(8453)).toBe(true);
     expect(isSplitApiChain(99901)).toBe(true);
     expect(isSplitApiChain(5042)).toBe(true);
     expect(isSplitApiChain(4663)).toBe(true);
-    expect(isSplitApiChain(42161)).toBe(false);
+    expect(isSplitApiChain(1)).toBe(false);
+    expect(isSplitApiChain(137)).toBe(false);
   });
 
   it("disables native pairs on Arc (5042) while allowing ERC-20 pairs", () => {

@@ -66,5 +66,85 @@
   {
     "name": "LFJV2.1",
     "address": "0x8C30E0D45733e99cc5aA8269E92922412471DbCF"
+  },
+  {
+    "name": "Uniswap V2",
+    "address": "0x970dB1f853C5c05b4Db5D8669D6421fBB324F2a7"
+  },
+  {
+    "name": "Uniswap V3",
+    "address": "0x81e96d20ec3E5Eb6Eb08831571Af61015Ec0D40D"
+  },
+  {
+    "name": "Uniswap V3",
+    "address": "0xce23157E52885a02c271Ad9F2cE8fa6EEADF772d"
+  },
+  {
+    "name": "Uniswap V3",
+    "address": "0xf6D94cdeB216669f14E4d7495DbF4c6352f9fE4B"
+  },
+  {
+    "name": "Uniswap V3",
+    "address": "0x1Af2E6d99d6565BA33C0F89F5177F90cec4e7211"
+  },
+  {
+    "name": "PancakeSwap V2",
+    "address": "0x145E5b6D2D6C7cc2a278570C0294F41EF8B11691"
+  },
+  {
+    "name": "PancakeSwap V3",
+    "address": "0x204f6EeB30a22Db9D16207f87d68b09488d3B1e6"
+  },
+  {
+    "name": "PancakeSwap V3",
+    "address": "0x89ed158110C723165b73E53948A93b739564DC51"
+  },
+  {
+    "name": "PancakeSwap V3",
+    "address": "0x14b64bcCce22523c9BCF7C757FbA0D07358A801B"
+  },
+  {
+    "name": "PancakeSwap V3",
+    "address": "0x66D7FfC114a8Cc175452BfdBF05b9Edba7748A73"
+  },
+  {
+    "name": "SushiSwap V2",
+    "address": "0xBde5B9796E907dd0954b708864ADD8edac24548e"
+  },
+  {
+    "name": "SushiSwap V3",
+    "address": "0x2954D8D3b9E87608f8bF519f57bbe71E8f0a92dc"
+  },
+  {
+    "name": "SushiSwap V3",
+    "address": "0xddf2404CA308b2875e8E227e663fe52319B13A16"
+  },
+  {
+    "name": "SushiSwap V3",
+    "address": "0x9E1131Dc2C706e953F50d2Cc1433893C41b2627f"
+  },
+  {
+    "name": "SushiSwap V3",
+    "address": "0x7F42a30c6e479E1936ADb763976E316A49Af0baa"
+  },
+  {
+    "name": "Camelot V2",
+    "address": "0x6500Fa06A2A27f57e344676E6BF7454cF34A381F"
+  },
+  {
+    "name": "CurveStableSwap(usdt/usdc)",
+    "address": "0x9c00FFEaEBE45ad756e8D477c535Fe754FcFdd4a"
+  },
+  {
+    "name": "Tricrypto(usdt/weth/wbtc)",
+    "address": "0x2B059fC04C90ca5d1a5159f7A4380B733B31aC92"
+  },
+  {
+    "name": "Camelot V3",
+    "address": "0x6E6e05e84922c97a279d4f60CB5a518A2D6144E5"
+  },
+  {
+    "name": "Uniswap V4",
+    "address": "0x38CB0e7e9dffD91d81C5277d7D81fD598Ebc51A0"
   }
 ]

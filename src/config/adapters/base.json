@@ -1,82 +1,358 @@
 [
-    {
-        "name": "UniV3",
-        "address": "0xBfC918572B5a819194875568dAF67aeF7ADA8437"
-    },
-    {
-        "name": "UniV2",
-        "address": "0xb0345e6AA593961fBD3C7194E5dBF79ca7e42C43"
-    },
-    {
-        "name": "AerodromeV2",
-        "address": "0x82064ec0119E776dc1751E104Cc603A347861e22"
-    },
-    {
-        "name": "Aerodrome",
-        "address": "0xca9b4b3a861ebb3475263c8cd5943c8ab7403ba1"
-    },
-    {
-        "name": "PancakeV2",
-        "address": "0x9e0f316d883CB71c63865A3DD8D1566E15eaBAeB"
-    },
-    {
-        "name": "PancakeV3",
-        "address": "0x2E8E19b402460c859B6E07a71b29b01c8C5A420F"
-    },
-    {
-        "name": "SushiV2",
-        "address": "0x24B4d249eb21fbD224E881be98334a21855914dA"
-    },
-    {
-        "name": "SushiV3",
-        "address": "0x19BBE0f501251aC16Fcc72cc9AF8678Fc6AAC594"
-    },
-    {
-        "name": "AlienBaseV2",
-        "address": "0xe7416340942F1DaD79f193a10794A2deA219E833"
-    },
-    {
-        "name": "AlienBaseV3",
-        "address": "0xAe0A08182A8b9652695804e8F92f4D4b8A1FD798"
-    },
-    {
-        "name": "BaseSwapV2",
-        "address": "0x43A13238F6f1610d249947aec3E051B7dD378Dbb"
-    },
-    {
-        "name": "BaseSwapV3",
-        "address": "0x7A6Fc08501B413106e30822a8716A51e1cCE5487"
-    },
-    {
-        "name": "SwapBasedV2",
-        "address": "0x9c23860d40e22e694f0CE68E022db0F1f919A19d"
-    },
-    {
-        "name": "SwapBasedV3",
-        "address": "0xa14Cc33814ba6A5F7a9bc69452302DdF7C4513AC"
-    },
-    {
-        "name": "9MMV2",
-        "address": "0xB49536173f268e1d27d2Cc50ADa973527308729D"
-    },
-    {
-        "name": "9MMV3",
-        "address": "0x43FBC0d0F6392689801168b08A7444550647caae"
-    },
-    {
-        "name": "DackieSwapV3",
-        "address": "0xB8169A3c71D49433D2d9650E1E180519042390f5"
-    },
-    {
-        "name": "CurveFourPool",
-        "address": "0x8e94D6Afb1A40090a2e7C5870F7A6a06b4740069"
-    },
-    {
-        "name": "HydrexIntegral",
-        "address": "0xbEE48badaEB4E5fd71818796603fe063C3cA233D"
-    },
-    {
-        "name": "BalancerV2",
-        "address": "0x57f1AFFbc2d8b8445857D7813cD826ec71Ff86d9"
-    }
+  {
+    "name": "UniV3",
+    "address": "0xBfC918572B5a819194875568dAF67aeF7ADA8437"
+  },
+  {
+    "name": "UniV2",
+    "address": "0xb0345e6AA593961fBD3C7194E5dBF79ca7e42C43"
+  },
+  {
+    "name": "AerodromeV2",
+    "address": "0x82064ec0119E776dc1751E104Cc603A347861e22"
+  },
+  {
+    "name": "Aerodrome",
+    "address": "0xca9b4b3a861ebb3475263c8cd5943c8ab7403ba1"
+  },
+  {
+    "name": "PancakeV2",
+    "address": "0x9e0f316d883CB71c63865A3DD8D1566E15eaBAeB"
+  },
+  {
+    "name": "PancakeV3",
+    "address": "0x2E8E19b402460c859B6E07a71b29b01c8C5A420F"
+  },
+  {
+    "name": "SushiV2",
+    "address": "0x24B4d249eb21fbD224E881be98334a21855914dA"
+  },
+  {
+    "name": "SushiV3",
+    "address": "0x19BBE0f501251aC16Fcc72cc9AF8678Fc6AAC594"
+  },
+  {
+    "name": "AlienBaseV2",
+    "address": "0xe7416340942F1DaD79f193a10794A2deA219E833"
+  },
+  {
+    "name": "AlienBaseV3",
+    "address": "0xAe0A08182A8b9652695804e8F92f4D4b8A1FD798"
+  },
+  {
+    "name": "BaseSwapV2",
+    "address": "0x43A13238F6f1610d249947aec3E051B7dD378Dbb"
+  },
+  {
+    "name": "BaseSwapV3",
+    "address": "0x7A6Fc08501B413106e30822a8716A51e1cCE5487"
+  },
+  {
+    "name": "SwapBasedV2",
+    "address": "0x9c23860d40e22e694f0CE68E022db0F1f919A19d"
+  },
+  {
+    "name": "SwapBasedV3",
+    "address": "0xa14Cc33814ba6A5F7a9bc69452302DdF7C4513AC"
+  },
+  {
+    "name": "9MMV2",
+    "address": "0xB49536173f268e1d27d2Cc50ADa973527308729D"
+  },
+  {
+    "name": "9MMV3",
+    "address": "0x43FBC0d0F6392689801168b08A7444550647caae"
+  },
+  {
+    "name": "DackieSwapV3",
+    "address": "0xB8169A3c71D49433D2d9650E1E180519042390f5"
+  },
+  {
+    "name": "CurveFourPool",
+    "address": "0x8e94D6Afb1A40090a2e7C5870F7A6a06b4740069"
+  },
+  {
+    "name": "HydrexIntegral",
+    "address": "0xbEE48badaEB4E5fd71818796603fe063C3cA233D"
+  },
+  {
+    "name": "BalancerV2",
+    "address": "0x57f1AFFbc2d8b8445857D7813cD826ec71Ff86d9"
+  },
+  {
+    "name": "Uniswap V2",
+    "address": "0x793647cc073602ABcCC7D609846C28adDbEC6400"
+  },
+  {
+    "name": "Uniswap V3",
+    "address": "0x19C1F7f09fBde5026D5E1b13113AaB097B862DaB"
+  },
+  {
+    "name": "Uniswap V3",
+    "address": "0xA636eDED177e2B0b1dff4736b6B6871735D8aF87"
+  },
+  {
+    "name": "Uniswap V3",
+    "address": "0x629CA687740A2645BfCF920Cf4C935933616345F"
+  },
+  {
+    "name": "Uniswap V3",
+    "address": "0xB976bf47398d3B439Da10a4380AF1383e62859B6"
+  },
+  {
+    "name": "Aerodrome V2",
+    "address": "0x655510A7DC2123814eDE20305600127E93f48565"
+  },
+  {
+    "name": "PancakeSwap V2",
+    "address": "0x83b10410Ca39DD76C77255AcF0ab2ab051A28BF3"
+  },
+  {
+    "name": "PancakeSwap V3",
+    "address": "0xC7B4A02bB3cea79bd1Fa1571E1Be9c2D539019E3"
+  },
+  {
+    "name": "PancakeSwap V3",
+    "address": "0x168F4C49CDd3124ECC278B7833ACCa433dB45110"
+  },
+  {
+    "name": "PancakeSwap V3",
+    "address": "0x1f829248B2586E6c2ce73CE6315a913662Dfb1c2"
+  },
+  {
+    "name": "PancakeSwap V3",
+    "address": "0x846a7C86dfE16cc58e50609fE7d76eAe0Ec6fA82"
+  },
+  {
+    "name": "SushiSwap V2",
+    "address": "0x0A49B2DCd8D1dc09e0505bc6221b829C0503c66A"
+  },
+  {
+    "name": "SushiSwap V3",
+    "address": "0x4e5180f8D57efD81B78DfD7F47DE0aAf4cDF4841"
+  },
+  {
+    "name": "SushiSwap V3",
+    "address": "0x66509Ec19cB6544b9A2934F9aD0612dF6773d42F"
+  },
+  {
+    "name": "SushiSwap V3",
+    "address": "0x400dacD331e6b7DBE8390FeFd81D6E71B176b6d5"
+  },
+  {
+    "name": "SushiSwap V3",
+    "address": "0xD86B6B8A35a898Ff3cA302A700B23647df588bDb"
+  },
+  {
+    "name": "AlienBase V3",
+    "address": "0xc00D5745cce87C8880Fc1473836DC4370Af49f75"
+  },
+  {
+    "name": "AlienBase V3",
+    "address": "0x3C85fE42BF2723cEb2fc00e7e3d3A23D240fb7CF"
+  },
+  {
+    "name": "AlienBase V3",
+    "address": "0x404460779EEbe6B8C181Fc0D12853b804f2EC265"
+  },
+  {
+    "name": "AlienBase V3",
+    "address": "0x4796a00c61b21eE81Fb649f10F5f766a6fb76eAb"
+  },
+  {
+    "name": "BaseSwap V3",
+    "address": "0x21e1d57B92e6840D3d3A3050Af07b8f19cdC613c"
+  },
+  {
+    "name": "BaseSwap V3",
+    "address": "0x456c65dD36f602d83bd3FC034074D4AeA501eBf5"
+  },
+  {
+    "name": "BaseSwap V3",
+    "address": "0x105c309b62D55E56E52c03079aEBF99993d50d6E"
+  },
+  {
+    "name": "BaseSwap V3",
+    "address": "0xFa2C5163C48Bff7A968FabDD672cD048Abf8E88f"
+  },
+  {
+    "name": "SwapBased V3",
+    "address": "0xa3aF14ce2fdAEe975bE3a0c00aD815309b88a81f"
+  },
+  {
+    "name": "SwapBased V3",
+    "address": "0xc323A91Cf0C2C914641F675D509904b38F3e9B7a"
+  },
+  {
+    "name": "SwapBased V3",
+    "address": "0xcDc20F1BA77d3b61a93f6ea460e0F52A1Ece970a"
+  },
+  {
+    "name": "SwapBased V3",
+    "address": "0x9501C71d55Ac28590847b41dA5c7a0a9893f6e19"
+  },
+  {
+    "name": "9MM V3",
+    "address": "0x03A5232540Ff69255324FC3B00309c9571b857d4"
+  },
+  {
+    "name": "9MM V3",
+    "address": "0x8646c87103B579310D8dC6e12305FA02FdE4e37A"
+  },
+  {
+    "name": "9MM V3",
+    "address": "0xF8619cf117DEb024a174D368a0FEd98290514511"
+  },
+  {
+    "name": "9MM V3",
+    "address": "0x2467d2a23AE72985928dbD6Ac5678ef7AeB87951"
+  },
+  {
+    "name": "CurveFourPool",
+    "address": "0x8BEB10A360849c66970c7322f483fB0765f8bBEa"
+  },
+  {
+    "name": "Hydrex Integral",
+    "address": "0x442eD6f23CFF96906fcDe3941cd015788262cDDc"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x947787dC721b5C85E73cd8818Be732C854890d01"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0xbC054ca53833bFc2b1caE85cF43d49A91b598556"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x20314F006ea62C9E1230043607F1f1F82Ff0CfD1"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x15aA272BADFf2414Dd1606F0f2A5c7Bb5A4a554B"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0xB4B3405B29B085A31daa78A020b74B78D78694f1"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0xB4ADB916d1aD1Fa6338792DB2c97ee6E57B17ac3"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0xd992040255F1cc71f7795ABBe40CEDb0E0af6C35"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x9f558205C2E42F0753e3cE45197771A1C307a3D0"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0xBCeD0Fc6D6D814d864aab504A7a8e95Dfc2E7f34"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x0DCf422DCCEbAE8B242b8149CafFCb12A8Ae1B84"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x077DE63B0A3511E1c11BeEBc4A23444B8D7B79ff"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x4779A1b5Aa8740b1F15D2380aB65a8e031DdEc90"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x8Dd33c8c2d526a93f03a393C0FC8C6f1C4085A13"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0xac926A0670eF6Ccf88Ab029409CE22994d6fF825"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0xe6086967F9FeD0FAD91e85B118c4FB6A66B50345"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x630dd8dfcdf4FD4E9cF62B6E29F8613dF8Fe43A2"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x0a12C6bC50cC2d8BBCf76961BBd8dc8Abfe4b771"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x65c43a382602d72143D5bb83D06A7ce7508280a4"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x89E070349577B5A93025667653dD6218546946bB"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x79FF87Ff9a88241809d7c4E88A8ef6Cb04917D3D"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x60Eb35A92242207875Bc9D62874ac6e13D9eE32f"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x5B005a28eE4495B9fDf360Ed8969DB2a32A408EB"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x187183e716f971194597cCe522b86212AFb45559"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x0684a11636f4aEe77C9B99e2667743cfa8b2079a"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x329FEa972C23104AE2C700b467560C04300C7394"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x392BE46555130Bc3CA7b5FbaaC782F64d12428d1"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x81bf60Cc5D330CC66F2F500c34C5b33f67d0a7c1"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x3197a9CE2602ebF1343963b6DeEaa43dD52120F6"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x03495844E8d0d8EAFc4c001A82a69b3b541BE73d"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x3CFE7D2cDFd4EeB6D15641BA4ad0E0A1741E5273"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x951A8740bBA791c3cdBaF52146b9f5d4DfeBe386"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0xf48571BCE10F8427667c00649EEB419a27116C65"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x2780B3f5cAdaE86aeC9B8b4c925Dea29cbCE17Ac"
+  },
+  {
+    "name": "Aerodrome Slipstream",
+    "address": "0x9E62a020D99CC43BA1Aeed949aDEEDdd4230B162"
+  },
+  {
+    "name": "Uniswap V4",
+    "address": "0xdB24bC2b7681bb1D7065aDc59ca894d4510dA5dc"
+  }
 ]
