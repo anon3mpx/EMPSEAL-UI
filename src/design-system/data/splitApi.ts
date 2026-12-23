@@ -32,6 +32,7 @@ export interface SplitApiChainConfig {
 
 /** Chains where the Split Router API is the primary swap quote & execution path. */
 export const SPLIT_API_CHAINS: Readonly<Record<number, SplitApiChainConfig>> = {
+  10: { chainId: 10, name: "Optimism", supportsNative: true },
   42161: { chainId: 42161, name: "Arbitrum", supportsNative: true },
   8453: { chainId: 8453, name: "Base", supportsNative: true },
   99901: { chainId: 99901, name: "Elysium", supportsNative: true },

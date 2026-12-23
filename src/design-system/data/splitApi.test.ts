@@ -64,7 +64,8 @@ const makeQuote = (over: Partial<SplitQuote> = {}): SplitQuote => ({
 describe("splitApi", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("enables Arbitrum (42161), Base (8453), Elysium (99901), Arc (5042), and Robinhood (4663)", () => {
+  it("enables Optimism (10), Arbitrum (42161), Base (8453), Elysium (99901), Arc (5042), and Robinhood (4663)", () => {
+    expect(isSplitApiChain(10)).toBe(true);
     expect(isSplitApiChain(42161)).toBe(true);
     expect(isSplitApiChain(8453)).toBe(true);
     expect(isSplitApiChain(99901)).toBe(true);
