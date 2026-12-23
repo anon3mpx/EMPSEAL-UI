@@ -30,5 +30,145 @@
   {
     "name": "SushiswapV3Adapter",
     "address": "0x164327dfF74CfDFe092Af81265eF11396d4135Cd"
+  },
+  {
+    "name": "CurveStablePoolcrvUSD/USDT",
+    "address": "0x2B4C671b74E3947f05e2F010d1601c50c1611942"
+  },
+  {
+    "name": "CurveStablePoolcrvUSD/USDC",
+    "address": "0xec702e8Ca429D2588b32b728990E617016E0f1f5"
+  },
+  {
+    "name": "CurveStablePoolDAI/USD/USDT",
+    "address": "0x31A9E6eB4D924BD9174CC46bf6ff0c29c4084fE0"
+  },
+  {
+    "name": "CurveStablePoolcrvUSD/OP/CRV",
+    "address": "0x606D14192ED1F8eE7b68052E66066F8a8A9cC710"
+  },
+  {
+    "name": "Uniswap V3",
+    "address": "0x183D4C711D97EB2616A62271418543e700514E7f"
+  },
+  {
+    "name": "Uniswap V3",
+    "address": "0x0a6B1FfAf7345b4CAd155A0A15DD51bcb7dB9435"
+  },
+  {
+    "name": "Uniswap V3",
+    "address": "0x40a7eDcF52aff4f3adfb2fF68afE139dFb995927"
+  },
+  {
+    "name": "Uniswap V3",
+    "address": "0xF9Ae55ebC611a2d32A3006710dA86aCb2cd50342"
+  },
+  {
+    "name": "Velodrome V2",
+    "address": "0x1f496139c203b5247268EB1c8d1921ff1a3b7Fe8"
+  },
+  {
+    "name": "SushiSwap V3",
+    "address": "0x32e533A97aa1579dF42806F3ff199664fC068f8b"
+  },
+  {
+    "name": "SushiSwap V3",
+    "address": "0x55a72BEf6cb5C7b38f56af910C0cD87BbbcB6a74"
+  },
+  {
+    "name": "SushiSwap V3",
+    "address": "0x07001Df497be0b2FC2Be55185a0fF84e43b5F3E4"
+  },
+  {
+    "name": "SushiSwap V3",
+    "address": "0x44c4FdbcE6551c65254e4FDf30c0F576D8a39005"
+  },
+  {
+    "name": "Velodrome Slipstream",
+    "address": "0x858Ab466e486E3ba6cC6e895dD29B2231182c8a4"
+  },
+  {
+    "name": "Velodrome Slipstream",
+    "address": "0xF01B95BB4Ba063855A5f27f204515965402ca90c"
+  },
+  {
+    "name": "Velodrome Slipstream",
+    "address": "0xFFbf1DAD0765542D53e15648612b096FdA86643f"
+  },
+  {
+    "name": "Velodrome Slipstream",
+    "address": "0xc6c9b40FeBBdb2daB5299518B617A57C18f2E23a"
+  },
+  {
+    "name": "Velodrome Slipstream",
+    "address": "0x961b8E77e5255cbc70CA3C6108a7b78Af12e91DA"
+  },
+  {
+    "name": "Velodrome Slipstream",
+    "address": "0x3085461602c1674c5f390E975C0bc91152B8D840"
+  },
+  {
+    "name": "Velodrome Slipstream",
+    "address": "0x40FfcCbEF9044deFD1eBa852E6389f5F469664bB"
+  },
+  {
+    "name": "Velodrome Slipstream",
+    "address": "0xa79BB92760e7eF6332A2326a824D14e8c3672904"
+  },
+  {
+    "name": "Velodrome Slipstream",
+    "address": "0x047ED24773a66EDCE7007c8565b62d98FDc18Dc3"
+  },
+  {
+    "name": "Velodrome Slipstream",
+    "address": "0x01C66333Dd8d3C5edb8E23B89A67667F30d1607F"
+  },
+  {
+    "name": "Velodrome Slipstream",
+    "address": "0xfA3c7c40FD2CaBD994d7a89a8F933176691adA20"
+  },
+  {
+    "name": "Velodrome Slipstream",
+    "address": "0xA81628433d9D52199EBA15aD638600996e754094"
+  },
+  {
+    "name": "Velodrome Slipstream",
+    "address": "0xe1f0093740A4a53F53c9c225456D1ED08dded850"
+  },
+  {
+    "name": "Velodrome Slipstream",
+    "address": "0xacEec24b09C49c25b354F86a9a31e132defBa7Fd"
+  },
+  {
+    "name": "Velodrome Slipstream",
+    "address": "0x51F5dB56E4eFAF2751E11D1965370899aE08Ad38"
+  },
+  {
+    "name": "Velodrome Slipstream",
+    "address": "0x652028395460ACBBe8754060D9904AaF35fD2b11"
+  },
+  {
+    "name": "Velodrome Slipstream",
+    "address": "0x71dae108376F4e8df783F1209DAda9Cd49d9F4a3"
+  },
+  {
+    "name": "Velodrome Slipstream",
+    "address": "0x949e5730a75Bde76af61E449750c651b2C0c0a7F"
+  },
+  {
+    "name": "Velodrome Slipstream",
+    "address": "0x970dB1f853C5c05b4Db5D8669D6421fBB324F2a7"
+  },
+  {
+    "name": "Velodrome Slipstream",
+    "address": "0x81e96d20ec3E5Eb6Eb08831571Af61015Ec0D40D"
+  },
+  {
+    "name": "Velodrome Slipstream",
+    "address": "0xce23157E52885a02c271Ad9F2cE8fa6EEADF772d"
+  },
+  {
+    "name": "Uniswap V4",
+    "address": "0x2B059fC04C90ca5d1a5159f7A4380B733B31aC92"
   }
 ]
